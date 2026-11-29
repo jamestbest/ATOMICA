@@ -133,9 +133,9 @@ const char* node_type_string(const NodeType type) {
 NodeIf get_node_if(const NodeIndex ni) {
     UNWRAP_LR(start, end)
 
-    const NodeIndex cond= NodeIndex_array_get(&extra_array, start);
-    const NodeIndex output= NodeIndex_array_get(&extra_array, start + 1);
-    const NodeIndex else_= NodeIndex_array_get(&extra_array, start + 2);
+    const NodeIndex cond= NodeIndex_array_get(&node_extra_array, start);
+    const NodeIndex output= NodeIndex_array_get(&node_extra_array, start + 1);
+    const NodeIndex else_= NodeIndex_array_get(&node_extra_array, start + 2);
 
     return (NodeIf) {
         .cond= cond,
@@ -235,7 +235,7 @@ void print_node(const NodeIndex ni) {
 
             logger_fadd(">\n");
             for (size_t i = extra_start; i < extra_end + 1; ++i) {
-                const NodeIndex c_ni= NodeIndex_array_get(&extra_array, i);
+                const NodeIndex c_ni= NodeIndex_array_get(&node_extra_array, i);
                 print_child_ambiguous(c_ni, i == extra_end);
             }
             break;
@@ -286,12 +286,12 @@ void print_node(const NodeIndex ni) {
             if (start != return_type) {
                 // there are params
                 for (NodeIndex i = start; i < end; ++i) {
-                    const NodeIndex param= NodeIndex_array_get(&extra_array, i);
+                    const NodeIndex param= NodeIndex_array_get(&node_extra_array, i);
                     print_child(param);
                 }
             }
 
-            print_last_child(NodeIndex_array_get(&extra_array, return_type));
+            print_last_child(NodeIndex_array_get(&node_extra_array, return_type));
 
             break;
         }
@@ -403,7 +403,7 @@ void print_node(const NodeIndex ni) {
             ) break;
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex c_ni= NodeIndex_array_get(&extra_array, i);
+                const NodeIndex c_ni= NodeIndex_array_get(&node_extra_array, i);
 
                 print_child_ambiguous(c_ni, i == end);
             }
@@ -439,13 +439,13 @@ void print_node(const NodeIndex ni) {
 
             for (size_t i= start; i < end; ++i) {
                 print_child_ambiguous(
-                    NodeIndex_array_get(&extra_array, i),
+                    NodeIndex_array_get(&node_extra_array, i),
                     !has_default && i == end - 1
                 );
             }
 
             if (default_value != NODE_INDEX_NONE) {
-                print_last_child(NodeIndex_array_get(&extra_array, default_value));
+                print_last_child(NodeIndex_array_get(&node_extra_array, default_value));
             }
 
             break;
@@ -460,7 +460,7 @@ void print_node(const NodeIndex ni) {
             UNWRAP_LR(start, end)
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex elem= NodeIndex_array_get(&extra_array, i);
+                const NodeIndex elem= NodeIndex_array_get(&node_extra_array, i);
 
                 print_child_ambiguous(
                     elem,
@@ -492,9 +492,9 @@ void print_node(const NodeIndex ni) {
             logger_fadd(">\n");
 
             UNWRAP_L(start)
-            print_child(NodeIndex_array_get(&extra_array, start));
-            print_child(NodeIndex_array_get(&extra_array, start + 1));
-            print_last_child(NodeIndex_array_get(&extra_array, start + 2));
+            print_child(NodeIndex_array_get(&node_extra_array, start));
+            print_child(NodeIndex_array_get(&node_extra_array, start + 1));
+            print_last_child(NodeIndex_array_get(&node_extra_array, start + 2));
 
             break;
         }
@@ -510,7 +510,7 @@ void print_node(const NodeIndex ni) {
 
             for (size_t i = 0; i < node.arg_count; ++i) {
                 const size_t arg_idx= node.arg_start + i;
-                const NodeIndex arg= NodeIndex_array_get(&extra_array, arg_idx);
+                const NodeIndex arg= NodeIndex_array_get(&node_extra_array, arg_idx);
 
                 print_child_ambiguous(arg, i == node.arg_count - 1);
             }
@@ -594,10 +594,10 @@ void print_node(const NodeIndex ni) {
 
             UNWRAP_LR(start, end);
 
-            const NodeIndex elem= NodeIndex_array_get(&extra_array, start);
-            const NodeIndex array= NodeIndex_array_get(&extra_array, start + 1);
-            const NodeIndex with_name= NodeIndex_array_get(&extra_array, start + 2);
-            const NodeIndex output_expr= NodeIndex_array_get(&extra_array, start + 3);
+            const NodeIndex elem= NodeIndex_array_get(&node_extra_array, start);
+            const NodeIndex array= NodeIndex_array_get(&node_extra_array, start + 1);
+            const NodeIndex with_name= NodeIndex_array_get(&node_extra_array, start + 2);
+            const NodeIndex output_expr= NodeIndex_array_get(&node_extra_array, start + 3);
 
             if (array == NODE_INDEX_NONE) {
                 print_child(elem);
@@ -622,9 +622,9 @@ void print_node(const NodeIndex ni) {
 
             UNWRAP_L(start);
 
-            const NodeIndex setup_expr= NodeIndex_array_get(&extra_array, start);
-            const NodeIndex condition_expr= NodeIndex_array_get(&extra_array, start + 1);
-            const NodeIndex iteration_expr= NodeIndex_array_get(&extra_array, start + 2);
+            const NodeIndex setup_expr= NodeIndex_array_get(&node_extra_array, start);
+            const NodeIndex condition_expr= NodeIndex_array_get(&node_extra_array, start + 1);
+            const NodeIndex iteration_expr= NodeIndex_array_get(&node_extra_array, start + 2);
 
             if (setup_expr != NODE_INDEX_NONE) {
                 print_child_ambiguous(
@@ -665,7 +665,7 @@ void print_node(const NodeIndex ni) {
             UNWRAP_LR(start, end);
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex child= NodeIndex_array_get(&extra_array, i);
+                const NodeIndex child= NodeIndex_array_get(&node_extra_array, i);
                 print_child_ambiguous(child, i == end);
             }
 
@@ -673,7 +673,7 @@ void print_node(const NodeIndex ni) {
         }
         case NT_EXPR_CODE_LITERAL: {
             UNWRAP_LR(start, end)
-            const MyTokenSource token_source= *(MyTokenSource*)NodeIndex_array_ptr(&extra_array, start);
+            const MyTokenSource token_source= *(MyTokenSource*)NodeIndex_array_ptr(&node_extra_array, start);
             const size_t token_count= token_source.end_idx - token_source.start_idx + 1;
             logger_fadd("(%zu token%s) ", token_count, token_count > 1 ? "s": "");
             logger_fadd(">\n");

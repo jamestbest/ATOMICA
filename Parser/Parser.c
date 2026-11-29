@@ -26,7 +26,7 @@ __thread MyTokenSource source;
 
 __thread NodeArray node_array;
 // if lhs or rhs are NODE_INDEX_NONE then there is no data in the extra_array
-__thread NodeIndexArray extra_array;
+__thread NodeIndexArray node_extra_array;
 
 #define EXPECTED_NODE_COUNT 100
 
@@ -40,8 +40,8 @@ NodeRes parse(MyTokenSource source_) {
     source.current_idx= source.start_idx;
 
     setup_node_array();    // todo: this will corrupt results that are returned
-    extra_array= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
-    extra_array.pos++;
+    node_extra_array= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
+    node_extra_array.pos++;
 
     const NodeIndex root= node_create(NT_ROOT, (Token){0});
 
@@ -59,7 +59,7 @@ NodeRes parse(MyTokenSource source_) {
         NodeIndex_array_add(&temp, ni);
     }
 
-    NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     NodeIndex_array_destroy(&temp);
 
     return NODE_SUCC(root);
@@ -283,7 +283,7 @@ static NodeRes parse_data_param_fields() {
         const NodeRes field_res= parse_typed_identifier();
         PROP_FAIL(field_res);
 
-        const size_t extra_index= NodeIndex_array_add(&extra_array, field_res.index);
+        const size_t extra_index= NodeIndex_array_add(&node_extra_array, field_res.index);
         if (elem_idx == 0) extra_start= extra_index;
         assert(extra_index == (extra_start + elem_idx));
         elem_idx++;
@@ -337,9 +337,9 @@ parse_data_variant_no_types:;
     }
 
     const NodeIndex ni= node_create(NT_DATA_VARIANT, ident_tok);
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     // adding in the default value
-    NodeIndex_array_add(&extra_array, default_value_index);
+    NodeIndex_array_add(&node_extra_array, default_value_index);
     const NodeIndex extra_end= extra_start + temp.pos;
     SET_LHS(extra_start, ni);
     SET_RHS(extra_end, ni);
@@ -393,7 +393,7 @@ static NodeRes parse_data_fields() {
     
 parse_data_fields_no_fields:
 parse_data_fields_no_variants:;
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     
     const NodeIndex ni= node_create(NT_DATA_FIELDS, brace_tok);
 
@@ -642,7 +642,7 @@ NodeRes parse_array_literal() {
     }
 
 parse_array_literal_no_elements:
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_EXPR_LITERAL_ARRAY, lbracket);
@@ -664,7 +664,7 @@ static int parse_directive_insert() {
 
     const size_t end_of_insert= source.current_idx;
 
-    const MyTokenSource new_source= *(MyTokenSource*)NodeIndex_array_ptr(&extra_array, GET_LHS(dollar_res.index));
+    const MyTokenSource new_source= *(MyTokenSource*)NodeIndex_array_ptr(&node_extra_array, GET_LHS(dollar_res.index));
     combine_source(&source, new_source, insert_idx, end_of_insert - insert_idx);
     source.current_idx= insert_idx;
 
@@ -708,9 +708,9 @@ static NodeRes parse_code_literal() {
         return unexpected(TT_RBRACE, current(), "Code literals must be enclosed in ${}\n");
     }
 
-    const NodeIndex start= array_add_dyn((Array*)&extra_array, &new_source, sizeof(MyTokenSource));
+    const NodeIndex start= array_add_dyn((Array*)&node_extra_array, &new_source, sizeof(MyTokenSource));
     SET_LHS(start, ni);
-    SET_RHS(extra_array.pos - 1, ni);
+    SET_RHS(node_extra_array.pos - 1, ni);
 
     return NODE_SUCC(ni);
 }
@@ -805,8 +805,8 @@ parse_lambda_header_no_params:;
     PROP_FAIL(return_type_res);
 
     const NodeIndex header_index= node_create(NT_LAMBDA_HEADER, paren_token);
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&extra_array, params.data, params.pos);
-    NodeIndex_array_add(&extra_array, return_type_res.index);
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, params.data, params.pos);
+    NodeIndex_array_add(&node_extra_array, return_type_res.index);
     const NodeIndex extra_end= extra_start + params.pos;
 
     SET_LHS(extra_start, header_index);
@@ -877,7 +877,7 @@ NodeRes parse_compound_statement() {
         NodeIndex_array_add(&temp, statement_res.index);
     }
 
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_COMPOUND_STATEMENT, lbrace);
@@ -919,7 +919,7 @@ static NodeRes parse_function_call() {
 
 parse_function_call_no_args:;
     const NodeIndex ni= node_create(NT_EXPR_FUNC_CALL, ident);
-    const size_t extra_start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const size_t extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     const size_t extra_end= extra_start + temp.pos - 1;
 
     SET_LHS(extra_start, ni);
@@ -1114,7 +1114,7 @@ NodeRes parse_for_each() {
     NodeIndex_array_add(&temp, output_res.index);
 
     const NodeIndex ni= node_create(NT_FOR_EACH_EXPR, for_token);
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     SET_LHS(start, ni);
@@ -1193,7 +1193,7 @@ parse_for_cstyle_no_cond:
 
     NodeIndex_array_add(&temp, output_res.index);
 
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_FOR_EXPR, for_token);
@@ -1361,7 +1361,7 @@ NodeRes parse_if() {
     };
 
     const NodeIndex ni= node_create(NT_IF_EXPR, if_token);
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array,
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array,
         to_add, 3
     );
 

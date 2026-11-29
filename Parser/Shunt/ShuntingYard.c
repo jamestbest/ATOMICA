@@ -265,7 +265,7 @@ static NodeRes build_ternary_operator(const Token operator, NodeIndexArray* outp
         middle,
         right
     };
-    const NodeIndex start= NodeIndex_array_add_bulk(&extra_array, (void*)temp, 3);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, (void*)temp, 3);
     const NodeIndex end= start + 2;
 
     SET_LHS(start, ni);
@@ -285,7 +285,8 @@ static NodeRes build_binary_operator(const Token operator, NodeIndexArray* outpu
 
     const NodeIndex ni= node_create(NT_EXPR_OPERATOR_BINARY, operator);
     SET_RHS(NodeIndex_array_pop(output_s), ni);
-    SET_LHS(NodeIndex_array_pop(output_s), ni);
+    const NodeIndex lhs= NodeIndex_array_pop(output_s);
+    SET_LHS(lhs, ni);
 
     return NODE_SUCC(ni);
 }
@@ -423,16 +424,16 @@ static NodeRes parse_operator_ternary_capture() {
     if (peek().type == TT_COMMA) {
         ni= node_create(NT_IDENTIFIER_LIST, first_ident);
 
-        SET_LHS(extra_array.pos, ni);
+        SET_LHS(node_extra_array.pos, ni);
         do {
             Token ident;
             if (!expect(TT_IDENTIFIER, &ident)) {
                 return unexpected(TT_IDENTIFIER, current(),
                     "Capture comma list must be identifiers seperated by commas, e.g. x,y,z\n");
             }
-            NodeIndex_array_add(&extra_array, TOKEN_AS_NODE_INDEX(ident));
+            NodeIndex_array_add(&node_extra_array, TOKEN_AS_NODE_INDEX(ident));
         } while (EXPECT(TT_COMMA));
-        SET_RHS(extra_array.pos - 1, ni);
+        SET_RHS(node_extra_array.pos - 1, ni);
     } else {
         ni= node_create(NT_IDENTIFIER, first_ident);
     }

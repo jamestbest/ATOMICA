@@ -9,6 +9,7 @@
 
 #include "Lexer/Token.h"
 #include "Logger/Logger.h"
+#include "Parser/SharedParsing.h"
 
 NodeRes parse_error(const char* message, ...) {
     va_list args;

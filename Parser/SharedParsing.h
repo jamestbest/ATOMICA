@@ -8,6 +8,10 @@
 #include "Parser.h"
 #include "Lexer/Token.h"
 
+extern __thread NodeArray node_array;
+extern __thread NodeIndexArray node_extra_array;
+extern __thread MyTokenSource source;
+
 void eat_all_delimiters();
 Token current();
 Token consume();

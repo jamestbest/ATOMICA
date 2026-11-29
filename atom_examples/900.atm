@@ -20,6 +20,8 @@ entry main :: (argc: i4, argv: []string): i4 {
         ret EXIT_FAILURE
     }
 
+    x :: a.b.c.d
+
     a : code? : ${x: i4= 0+12}
 //    b :: $""
 

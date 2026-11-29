@@ -50,7 +50,9 @@ add_executable(ATOMICA main.c
         Gluon/File/File.c
         Gluon/File/File.h
         Lexer/TokenSource.c
-        Lexer/TokenSource.h)
+        Lexer/TokenSource.h
+        Hadron/Hadron.c
+        Hadron/Hadron.h)
 
 
 add_executable(EXAMPLES_300

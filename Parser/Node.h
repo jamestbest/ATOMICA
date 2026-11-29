@@ -204,7 +204,7 @@ typedef enum {
     NT_EXPR_OPERATOR_BINARY,
         // token= operator
         // lhs= lhs
-        // rhs=rhs
+        // rhs= rhs
     NT_EXPR_OPERATOR_UNARY,
         // token= operator
         // lhs= operand
@@ -290,10 +290,6 @@ typedef struct {
     NodeIndexArray lhs;
     NodeIndexArray rhs;
 } NodeArray;
-
-extern __thread NodeArray node_array;
-extern __thread NodeIndexArray extra_array;
-extern __thread MyTokenSource source;
 
 const char* node_type_string(NodeType type);
 void print_root_node(NodeIndex ni);
