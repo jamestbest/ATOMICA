@@ -137,6 +137,8 @@ NodeIf get_node_if(const NodeIndex ni) {
     const NodeIndex output= NodeIndex_array_get(&node_extra_array, start + 1);
     const NodeIndex else_= NodeIndex_array_get(&node_extra_array, start + 2);
 
+    assert(end == start + 2);
+
     return (NodeIf) {
         .cond= cond,
         .output= output,
@@ -216,7 +218,7 @@ void print_node(const NodeIndex ni) {
 
     const NodeType type= GET_TYPE(ni);
 
-    logger_fadd("<%s:", node_type_string(type));
+    logger_fadd("<%zu %s:", ni, node_type_string(type));
     const Token tok= GET_TOKEN(ni);
     print_token(tok, -1, -1, source);
     logger_fadd(" ");

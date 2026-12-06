@@ -6,17 +6,19 @@
 #define ATOMICA_FILE_H
 
 #include <stddef.h>
+
 #include "Gluon/Jobs/Job.h"
+#include "Hadron/Scope/GlobalScope.h"
 #include "shared/Buffer.h"
+#include "shared/ArrayBucketG.h"
 
-typedef size_t FileID;
-#define INVALID_FILE_ID 0
-
-typedef struct {
+typedef struct FileInfo {
     FileID file_id;
     const char* file_name;
     const char* file_path;
     FileID from_file_id;
+
+    GlobalScope scope;
 
     Buffer buffer;          // file contents + inserted content (#insert)
     TokenArray tokens;      // lexed tokens
@@ -24,9 +26,12 @@ typedef struct {
 
     JobSkeletonArrayG jobs;
 } FileInfo;
-ARRAY_PROTO(FileInfo, FileInfo)
-ARRAYG_PROTO(FileInfo, FileInfo)
 
-extern FileInfoArrayG file_infos;
+BUCKET_PROTO(FileInfo, FileInfo, 16)
+BUCKETG_PROTO(FileInfo, FileInfo, 16)
+
+extern FileInfoArrayBucket file_infos;
+
+void set_file_info_buffer(FileInfo* file_info, void* buffer);
 
 #endif //ATOMICA_FILE_H

@@ -48,16 +48,14 @@ void check_job_dependencies(Job job) {
 }
 
 static void pre_job(const Job job) {
-    logger_printf("<<PREJOB>> id: %zu file: %zu\n", job.job_id, job.file_id);
-
-    const FileInfo info= FileInfo_arrayg_get(&file_infos, job.file_id);
+    logger_printf("<<PREJOB>> id: %zu file: %zu\n", job.job_id, job.file_info->file_id);
 
     if (job.type == JOB_LEX) {
         set_token_cache(0, 0);
     }
 
     if (job.type > JOB_LEX) {
-        set_lex_buffer(info.buffer);
+        set_lex_buffer(job.file_info->buffer);
     }
 
     if (job.type == JOB_PARSE) {
@@ -66,11 +64,11 @@ static void pre_job(const Job job) {
 }
 
 static void post_job(const Job job) {
-    logger_printf("<<POSTJOB>> id: %zu file: %zu\n", job.job_id, job.file_id);
+    logger_printf("<<POSTJOB>> id: %zu file: %zu\n", job.job_id, job.file_info->file_id);
     check_job_dependencies(job);
     switch (job.type) {
         case JOB_LEX: {
-            const Job next_job= create_tls_job(job.result.lex_result, NO_DEPENDENCY, job.file_id);
+            const Job next_job= create_tls_job(job.result.lex_result, NO_DEPENDENCY, job.file_info);
             add_job(next_job);
             break;
         }
@@ -79,7 +77,7 @@ static void post_job(const Job job) {
             break;
         }
         case JOB_PARSE: {
-            const Job next_job= create_ir_job(job.result.parse_result, NO_DEPENDENCY, job.file_id);
+            const Job next_job= create_ir_job(job.result.parse_result, NO_DEPENDENCY, job.file_info);
             add_job(next_job);
             break;
         }
@@ -99,7 +97,7 @@ static void run_job(Job* job) {
             break;
         }
         case JOB_COLLECT_TLS: {
-            const int res= collect_tls(job->data.tls_source, job->file_id);
+            const int res= collect_tls(job->data.tls_source, job->file_info);
             if (res != EC_SUCCESS) job->state= JS_ERROR;
             break;
         }
@@ -117,20 +115,21 @@ static void run_job(Job* job) {
     }
 }
 
-size_t create_file_info(const char* filename, const char* file_path, FileID from_file_id) {
-    const FileID res= FileInfo_arrayg_add(&file_infos, (FileInfo) {
+FileInfo* create_file_info(const char* filename, const char* file_path, FileID from_file_id) {
+    const FileID res= FileInfo_bucket_add(&file_infos, (FileInfo) {
         .file_id= INVALID_FILE_ID,
         .file_name= filename,
         .file_path= file_path,
         .from_file_id= from_file_id,
-        .jobs= JobSkeleton_arrayg_construct(25)
+        .jobs= JobSkeleton_arrayg_construct(25),
+        .scope= GSEntry_array_construct(10),
+        .root_node= NODE_INDEX_NONE,
+        .buffer= buffer_create()
     });
+    FileInfo* info= FileInfo_bucket_ptr(&file_infos, res);
+    info->file_id= res;
 
-    pthread_mutex_lock(&file_infos.mutex);
-    (&file_infos.arr.data[res])->file_id= res;
-    pthread_mutex_unlock(&file_infos.mutex);
-
-    return res;
+    return info;
 }
 
 __thread Job current_job;
@@ -148,9 +147,9 @@ static void* worker_thread(void* arg) {
     }
 }
 
-static void file_info_init() {
-    file_infos= FileInfo_arrayg_construct(10);
-    FileInfo_arrayg_add(&file_infos,
+static void file_infos_init() {
+    file_infos= FileInfo_bucket_construct(1);
+    FileInfo_bucket_add(&file_infos,
         (FileInfo) {
             .file_name= "INVALID FILE INFO",
             .file_id= INVALID_FILE_ID,
@@ -160,17 +159,17 @@ static void file_info_init() {
     );
 }
 
-size_t compile_file(const char* file_path, const FileID from_file_id) {
+FileID compile_file(const char* file_path, const FileID from_file_id) {
     // todo: check if this file is already being compiled
     //   if so return the file_id that already exists
-    const FileID file_id= create_file_info(
+    FileInfo* info= create_file_info(
         get_filename(file_path),
         file_path,
         from_file_id
     );
-    add_job(create_lex_job(file_path, file_id));
+    add_job(create_lex_job(file_path, info));
 
-    return file_id;
+    return info->file_id;
 }
 
 #define MAX_THREADS 10
@@ -179,7 +178,7 @@ static pthread_t threads[MAX_THREADS];
 // the orchestrator
 int orchestrate(const char* source_file_path) {
     jobs_init();
-    file_info_init();
+    file_infos_init();
 
     compile_file(source_file_path, INVALID_FILE_ID);
 

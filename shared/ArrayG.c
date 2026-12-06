@@ -76,3 +76,11 @@ bool arrayg_pop(ArrayG* arr, void* output) {
     return res;
 }
 
+void arrayg_on(ArrayG* arr, size_t index, on_func_t func, void* data) {
+    pthread_mutex_lock(&arr->mutex);
+    void* const res= array_ptr(&arr->arr, index);
+    func(res, data);
+    pthread_mutex_unlock(&arr->mutex);
+}
+
+

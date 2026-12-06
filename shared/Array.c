@@ -96,7 +96,7 @@ void array_destroy(Array* arr) {
 }
 
 // array cannot grow, index must be in range
-bool array_set(const Array* arr, void* elem, size_t index) {
+bool array_set(const Array* arr, const void* elem, size_t index) {
     if (index >= arr->pos) return false;
     memcpy((uint8_t*)arr->data + index * arr->element_size, elem, arr->element_size);
     return true;

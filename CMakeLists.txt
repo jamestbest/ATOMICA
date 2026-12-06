@@ -9,8 +9,8 @@ include_directories(
 
 add_compile_options(-g)
 
-#add_link_options(-fsanitize=undefined)
-#add_compile_options(-fsanitize=undefined)
+add_link_options(-fsanitize=address)
+add_compile_options(-fsanitize=address)
 
 add_executable(ATOMICA main.c
         Lexer/Token.c
@@ -52,7 +52,13 @@ add_executable(ATOMICA main.c
         Lexer/TokenSource.c
         Lexer/TokenSource.h
         Hadron/Hadron.c
-        Hadron/Hadron.h)
+        Hadron/Hadron.h
+        Hadron/Scope/GlobalScope.c
+        Hadron/Scope/GlobalScope.h
+        Gluon/File/FileID.h
+        shared/ArrayBucket.h
+        shared/ArrayBucketG.h
+)
 
 
 add_executable(EXAMPLES_300

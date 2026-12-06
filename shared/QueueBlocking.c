@@ -61,13 +61,17 @@ bool qb_resize_no_lock(QueueB* q, const size_t new_max_elements) {
     void* new_data= malloc(new_max_elements * q->element_size);
 
     if (!new_data) return false;
+    if (q->current_size == 0) {
+        q->write_head= 0;
+        goto qb_reqsize_no_lock_no_copy;
+    }
 
     // elements between read head and write head (or end)
-    const size_t right_count= q->write_head < q->read_head ?
+    const size_t right_count= q->write_head <= q->read_head ?
         q->max_size - q->read_head :
         q->write_head;
     // elements between start and write head, or none if r<w
-    const size_t left_count= q->write_head < q->read_head ?
+    const size_t left_count= q->write_head <= q->read_head ?
         q->write_head : 0;
 
     memcpy(new_data, (uint8_t*)q->data + q->read_head * q->element_size, right_count * q->element_size);
@@ -75,10 +79,14 @@ bool qb_resize_no_lock(QueueB* q, const size_t new_max_elements) {
         memcpy(new_data + (right_count * q->element_size), q->data, left_count * q->element_size);
     }
 
+    assert(left_count + right_count == q->current_size);
+
+    q->write_head= right_count + left_count;
+
+qb_reqsize_no_lock_no_copy:
     q->data= new_data;
     q->max_size= new_max_elements;
     q->read_head= 0;
-    q->write_head= right_count + left_count;
 
     return true;
 }
@@ -92,7 +100,7 @@ void qb_add(QueueB* q, void* elem) {
 
     memcpy((uint8_t*)q->data + (q->write_head * q->element_size), elem, q->element_size);
 
-    q->write_head= (q->write_head + 1) % (q->max_size + 1);
+    q->write_head= (q->write_head + 1) % (q->max_size);
     q->current_size++;
 
     pthread_mutex_unlock(&q->mutex);
@@ -115,7 +123,7 @@ void qb_pop(QueueB* q, void* res) {
     assert(q->current_size != 0);
 
     memcpy(res, (uint8_t*)q->data + (q->read_head * q->element_size), q->element_size);
-    q->read_head= (q->read_head + 1) % (q->max_size + 1);
+    q->read_head= (q->read_head + 1) % (q->max_size);
     q->current_size--;
 
     pthread_mutex_unlock(&q->mutex);

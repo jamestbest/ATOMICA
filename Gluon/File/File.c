@@ -4,7 +4,11 @@
 
 #include "File.h"
 
-ARRAYG_ADD(FileInfo, FileInfo)
+BUCKET_ADD(FileInfo, FileInfo, 16)
+BUCKETG_ADD(FileInfo, FileInfo, 16)
 
-FileInfoArrayG file_infos;
+FileInfoArrayBucket file_infos;
 
+void set_file_info_buffer(FileInfo* file_info, void* buffer) {
+    file_info->buffer= *(Buffer*)buffer;
+}

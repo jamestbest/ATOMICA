@@ -137,6 +137,7 @@ static InstRes generate_lvalue(NodeIndex ni) {
             break;
         case NT_EXPR_DEFER_ERROR:
             break;
+        default: assert(false);
     }
 }
 
@@ -148,11 +149,11 @@ static InstRes generate_rvalue(NodeIndex ni) {
     HInst* r_inst= HInst_array_ptr(&insts, ref);
     if (r_inst->tag == HT_FIELD) {
         r_inst->tag= HT_FIELD_LOAD;
+        return GEN_SUCC(ref);
     }
-
     // todo: do for pointers i.e. dot postfix
 
-    return GEN_SUCC(ref);
+    return GEN_SUCC(ADD_INSTR(create_inst(HT_LOAD, (HData) {.un_ref = ref})));
 }
 
 static HTag get_binary_inst_tag(Token t) {

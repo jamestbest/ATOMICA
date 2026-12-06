@@ -8,6 +8,6 @@
 #include "Gluon/File/File.h"
 #include "Lexer/Token.h"
 
-int collect_tls(TokenArray tokens_, FileID file_id);
+int collect_tls(TokenArray tokens_, FileInfo* file_info);
 
 #endif //ATOMICA_TLSPASS_H

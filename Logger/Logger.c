@@ -62,17 +62,22 @@ void logger_printf(const char* message, ...) {
 }
 
 void logger_error(const char* error_message) {
-    logger_fprint(stderr, error_message);
+    pthread_mutex_lock(&print_lock);
+    fprintf(stderr, "<<ERROR>> %s", error_message);
+    pthread_mutex_unlock(&print_lock);
 }
 
 void logger_errorf(const char* error_message, ...) {
     va_list args;
     va_start(args, error_message);
-    logger_vfprintf(stderr, error_message, args);
+    pthread_mutex_lock(&print_lock);
+    fprintf(stderr, "<<ERROR>> ");
+    vfprintf(stderr, error_message, args);
+    pthread_mutex_unlock(&print_lock);
     va_end(args);
 }
 
-void logger_fadd(const char* format, ...) {
+void logger_fadd(const char* format, ...)  {
     va_list args;
     va_start(args, format);
     buffer_vfadd(&log_buffer, format, args);

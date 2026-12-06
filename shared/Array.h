@@ -26,7 +26,7 @@ size_t array_add_dyn(Array* arr, void* elem, size_t elem_size);
 void* array_ptr(const Array* arr, size_t index);
 size_t array_add_bulk(Array* arr, void* elems, size_t number_of_elements);
 void array_destroy(Array* arr);
-bool array_set(const Array* arr, void* elem, size_t index);
+bool array_set(const Array* arr, const void* elem, size_t index);
 bool array_pop(Array* arr, void* output);
 bool array_empty(const Array* arr);
 
@@ -81,7 +81,7 @@ bool array_empty(const Array* arr);
     void name##_array_destroy(name##Array* arr) { \
         return array_destroy((Array*)arr); \
     } \
-    bool name##_array_set(const name##Array* arr, type elem, size_t index) {\
+    bool name##_array_set(const name##Array* arr, const type elem, size_t index) {\
         return array_set((Array*)arr, &elem, index);\
     }\
     type name##_array_pop(name##Array* arr) {\

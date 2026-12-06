@@ -18,6 +18,7 @@ LexRes lex(const char* file_path);
 uint8_t* get_token_end_ptr(Token t);
 uint8_t* get_token_start_ptr(Token t);
 const char* lex_get_string(size_t buffer_index_start);
+const char* lex_get_ident(size_t buffer_index_start);
 
 void set_lex_buffer(Buffer buff_);
 

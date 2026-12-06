@@ -3,6 +3,7 @@
 //
 
 #include <stdbool.h>
+#include <stdatomic.h>
 
 #include "Parser.h"
 
@@ -34,6 +35,22 @@ __thread NodeIndexArray node_extra_array;
 NodeIndex entry_points[MAX_ENTRY_POINTS];
 size_t entry_point_pos;
 
+static TLSID tls_id;
+size_t get_tls_id() {
+    bool done= false;
+    size_t c_val;
+    while (!done) {
+        c_val= tls_id;
+        done= atomic_compare_exchange_strong(&tls_id, &c_val, c_val + 1);
+    }
+
+    return c_val;
+}
+
+static bool is_declaration(const NodeType type) {
+    return type == NT_CONST_DECL || type == NT_VAR_DECL;
+}
+
 NodeRes parse(MyTokenSource source_) {
     source= source_;
 
@@ -43,7 +60,7 @@ NodeRes parse(MyTokenSource source_) {
     node_extra_array= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
     node_extra_array.pos++;
 
-    const NodeIndex root= node_create(NT_ROOT, (Token){0});
+    const NodeIndex root= node_create(NT_ROOT, (Token){.type= TT_IGNORE});
 
     NodeIndexArray temp= NodeIndex_array_construct(10);
     while (source.current_idx <= source.end_idx) {
@@ -53,15 +70,41 @@ NodeRes parse(MyTokenSource source_) {
 
         const NodeRes res= parse_top_level_statement();
         if (res.errcode != EC_SUCCESS) return NODE_FAIL(res.errcode);
-        print_root_node(res.index);
+        // we need a mapping from
+        //  names -> tlsids + node indexes + flags for where it came from, extern or intern
+        // "x" -> 12, 100
+        // import "file.atm" -> here we add all the TLSs in that file to the global scope
+
+        const size_t c_tls_id= get_tls_id();
+
+        const NodeType type= GET_TYPE(res.index);
+        if (is_declaration(type)) {
+            const GlobalScopeEntry entry= create_global_scope_entry(
+                c_tls_id,
+                lex_get_ident(GET_TOKEN(res.index).buffer_index),
+                res.index
+            );
+            const bool add_res=add_to_global_scope(entry);
+            if (!add_res) return NODE_FAIL(EC_FAIL);
+
+            print_all_global_scope_entries();
+        } else if (type == NT_IMPORT_STATEMENT) {
+            // todo: do something with the import statement to link the fact that global scope
+            //  elements could appear when it has completed parsing
+        } else assert(false);
 
         const NodeIndex ni= res.index;
         NodeIndex_array_add(&temp, ni);
     }
 
-    NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex end= start + temp.pos - 1;
+    SET_LHS(start, root);
+    SET_RHS(end, root);
+
     NodeIndex_array_destroy(&temp);
 
+    print_root_node(root);
     return NODE_SUCC(root);
 }
 
@@ -830,9 +873,9 @@ static NodeRes parse_import_statement() {
     SET_LHS(TOKEN_AS_NODE_INDEX(file_string), ni);
 
     // todo: change in some way
-    const FileInfo fi= FileInfo_arrayg_get(&file_infos, current_job.file_id);
-    const char* file_to_lex= replace_filename(fi.file_path, lex_get_string(file_string.buffer_index));
-    const size_t file_id= compile_file(file_to_lex, current_job.file_id);
+    const char* x= lex_get_string(file_string.buffer_index);
+    const char* file_to_lex= replace_filename(current_job.file_info->file_path, x);
+    const size_t file_id= compile_file(file_to_lex, current_job.file_info->file_id);
     SET_RHS(file_id, ni);
 
     return NODE_SUCC(ni);

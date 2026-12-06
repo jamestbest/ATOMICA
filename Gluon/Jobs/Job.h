@@ -5,13 +5,12 @@
 #ifndef ATOMICA_JOB_H
 #define ATOMICA_JOB_H
 
+#include "Gluon/File/FileID.h"
 #include "Lexer/Token.h"
 #include "Parser/Node.h"
 
 #include "shared/QueueBlocking.h"
 #include "shared/ArrayG.h"
-
-typedef size_t FileID;
 
 typedef enum {
     JOB_LEX,
@@ -27,7 +26,6 @@ typedef union {
     MyTokenSource parse_source;
     NodeIndex ir_gen_source;
 } JobData;
-
 
 typedef void* UNUSED;
 typedef union {
@@ -46,7 +44,7 @@ typedef enum {
 } JobState;
 
 typedef struct {
-    FileID file_id;
+    struct FileInfo* file_info;
     size_t job_id;
     size_t dependency_id;
     JobType type;
@@ -68,10 +66,10 @@ ARRAYG_PROTO(JobSkeleton, JobSkeleton)
 
 #define NO_DEPENDENCY (0)
 
-Job create_job(JobType type, JobData data, size_t dependency_id, FileID file_id);
-Job create_lex_job(const char* source, FileID file_id);
-Job create_parse_job(MyTokenSource source, size_t dependency_id, FileID file_id);
-Job create_ir_job(NodeIndex source, size_t dependency_id, FileID file_id);
-Job create_tls_job(TokenArray source, size_t dependency_id, FileID file_id);
+Job create_job(JobType type, JobData data, size_t dependency_id, struct FileInfo* file_info);
+Job create_lex_job(const char* source, struct FileInfo* file_info);
+Job create_parse_job(MyTokenSource source, size_t dependency_id, struct FileInfo* file_info);
+Job create_ir_job(NodeIndex source, size_t dependency_id, struct FileInfo* file_info);
+Job create_tls_job(TokenArray source, size_t dependency_id, struct FileInfo* file_info);
 
 #endif //ATOMICA_JOB_H

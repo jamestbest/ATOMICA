@@ -9,6 +9,7 @@
 #include "Gluon/Gluon.h"
 #include "Lexer/Token.h"
 #include "Logger/Logger.h"
+#include "Gluon/File/File.h"
 
 static bool is_valid_tls_start(const MyTokenType type) {
     switch (type) {
@@ -81,7 +82,7 @@ static void eat_all_delimiters() {
 
 // split the token array into TokenSources for each tls
 //  and then pass these to the orchestrator for parsing
-int collect_tls(const TokenArray tokens_, FileID file_id) {
+int collect_tls(const TokenArray tokens_, FileInfo* file_info) {
     tokens= tokens_;
     idx= 0;
     line= 0;
@@ -112,10 +113,10 @@ int collect_tls(const TokenArray tokens_, FileID file_id) {
                 source= clone_source(source, end, start, start_line);
             }
 
-            Job job=create_parse_job(source, NO_DEPENDENCY, file_id);
+            Job job=create_parse_job(source, NO_DEPENDENCY, file_info);
             logger_printf("Creating parse job for tls with %zu tokens starting line %zu. In file %zu with job id: %zu\n",
                 end - start + 1, start_line,
-                current_job.file_id,
+                current_job.file_info->file_id,
                 job.job_id
             );
             add_job(job);

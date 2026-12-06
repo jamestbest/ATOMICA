@@ -72,8 +72,9 @@ LexRes lex(const char* file_path) {
     };
     print_all_tokens(source);
 
-    // todo: add guard to this
-    FileInfo_arrayg_ptr(&file_infos, current_job.file_id)->buffer= buff;
+    // I think this is threadsafe because lex is the first thing to happen on a file
+    // and so nothing else should be interacting with buffer
+    current_job.file_info->buffer= buff;
 
     return (LexRes){.tokens= tokens, .errcode= EC_SUCCESS};
 }
@@ -343,7 +344,10 @@ static Token lex_directives() {
         default: break;
     }
 
-    logger_errorf("Unknown directive found %.*s", end - start + 1, start_ptr);
+    logger_errorf("Unknown directive found %.*s",
+        (int)(end - start + 1),
+        start_ptr
+    );
     return create_simple_token(TT_ERROR);
 #undef MATCH_RES
 #undef MATCH_CASE
@@ -648,13 +652,24 @@ uint32_t peer(size_t offset) {
 
 
 const char* lex_get_string(const size_t buffer_index_start) {
-    const FileInfo info= FileInfo_arrayg_get(&file_infos, current_job.file_id);
-    buff= info.buffer;
+    buff= current_job.file_info->buffer;
     const size_t end= get_token_end(buffer_index_start);
     const size_t size= end - buffer_index_start - 2;
 
     uint8_t* res= malloc(size + 1);
-    memcpy(res, &info.buffer.data[buffer_index_start] + 1, size);
+    memcpy(res, &buff.data[buffer_index_start] + 1, size);
+    res[size]= '\0';
+
+    return (char*)res;
+}
+
+const char* lex_get_ident(const size_t buffer_index_start) {
+    buff= current_job.file_info->buffer;
+    const size_t end= get_token_end(buffer_index_start);
+    const size_t size= end - buffer_index_start;
+
+    uint8_t* res= malloc(size + 1);
+    memcpy(res, &buff.data[buffer_index_start], size);
     res[size]= '\0';
 
     return (char*)res;

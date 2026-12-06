@@ -9,6 +9,8 @@
 #include "shared/Array.h"
 #include "Node.h"
 
+typedef size_t TLSID;
+
 bool is_valid_type_start(MyTokenType type);
 
 NodeRes parse(MyTokenSource source);
