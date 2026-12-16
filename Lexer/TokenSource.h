@@ -23,7 +23,7 @@ MyTokenSource clone_source(MyTokenSource source, size_t to, size_t from, size_t 
 void resize_source(MyTokenSource* source, size_t new_size);
 void combine_source(MyTokenSource* source, MyTokenSource addition, size_t source_insert_idx, size_t overwrite_amount);
 
-void print_token(Token t, size_t line, size_t col, MyTokenSource source);
+void logger_add_token(Token t, size_t line, size_t col, MyTokenSource source);
 void print_all_tokens(MyTokenSource source);
 
 #endif //ATOMICA_TOKENSOURCE_H

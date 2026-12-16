@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 
 typedef enum {
     TT_LBRACE,

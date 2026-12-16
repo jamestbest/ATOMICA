@@ -7,7 +7,7 @@
 
 #include <pthread.h>
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 
 typedef struct {
     Array arr;

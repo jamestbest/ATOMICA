@@ -73,7 +73,7 @@ typedef struct {
     HData data;
 } HInst;
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 ARRAY_PROTO(HInst, HInst)
 
 typedef struct {
@@ -81,6 +81,6 @@ typedef struct {
     HInstArray instructions;
 } IRRes;
 
-IRRes generate_ir(NodeArray na, NodeIndex ni);
+IRRes generate_ir(NodeIndex ni);
 
 #endif //ATOMICA_HADRON_H

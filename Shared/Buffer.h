@@ -21,9 +21,10 @@ int read_file_into_buffer(const char* file_path, Buffer* out);
 
 Buffer buffer_construct(size_t bytes);
 Buffer buffer_create();
-void buffer_add(Buffer* buff, const char* string);
-void buffer_fadd(Buffer* buff, const char* format, ...);
-void buffer_vfadd(Buffer* buff, const char* format, va_list args);
+uint32_t buffer_add(Buffer* buff, const char* string);
+uint32_t buffer_fadd(Buffer* buff, const char* format, ...);
+uint32_t buffer_vfadd(Buffer* buff, const char* format, va_list args);
+void buffer_addc(Buffer* buff, char c);
 bool buffer_resize(Buffer* buff, size_t new_size);
 void buffer_clear(Buffer* buff);
 

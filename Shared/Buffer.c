@@ -2,7 +2,7 @@
 // Created by jamescoward on 14/11/2026.
 //
 
-#include "Buffer.h"
+#include "Shared/Buffer.h"
 
 #include <assert.h>
 #include <stdarg.h>
@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "Math.h"
+#include "Shared/Math.h"
 
 int read_file_into_buffer(const char* file_path, Buffer* out) {
     FILE* file= fopen(file_path, "r");
@@ -68,8 +68,10 @@ bool buffer_resize(Buffer* buff, size_t new_size) {
     return true;
 }
 
-void buffer_add(Buffer* buff, const char* string) {
+uint32_t buffer_add(Buffer* buff, const char* string) {
     const size_t len= strlen(string);
+    const uint32_t res= buff->pos;
+
     if (buff->pos + len >= buff->size) {
         const size_t new_size= MAX(buff->pos + len + 1, buff->size << 1);
         if (!buffer_resize(buff, new_size)) assert(false && "Failed to grow buffer");
@@ -78,11 +80,14 @@ void buffer_add(Buffer* buff, const char* string) {
     // + 1 to include the null terminator
     memcpy(&buff->data[buff->pos], string, len + 1);
     buff->pos += len;
+    return res;
 }
 
-void buffer_vfadd(Buffer* buff, const char* format, va_list args) {
+uint32_t buffer_vfadd(Buffer* buff, const char* format, va_list args) {
     va_list args_copy;
     va_copy(args_copy, args);
+
+    const uint32_t res= buff->pos;
 
     const int bytes_needed= vsnprintf(NULL, 0, format, args) + 1;
 
@@ -100,11 +105,25 @@ void buffer_vfadd(Buffer* buff, const char* format, va_list args) {
 
     assert(bytes_added + 1 == bytes_needed);
     buff->pos += bytes_added;
+
+    return res;
 }
 
-void buffer_fadd(Buffer* buff, const char* format, ...) {
+uint32_t buffer_fadd(Buffer* buff, const char* format, ...) {
     va_list args;
     va_start(args, format);
-    buffer_vfadd(buff, format, args);
+    const uint32_t res= buffer_vfadd(buff, format, args);
     va_end(args);
+
+    return res;
+}
+
+void buffer_addc(Buffer* buff, const char c) {
+    if (buff->pos + 1 >= buff->size) {
+        const size_t new_size= buff->size << 1;
+        if (!buffer_resize(buff, new_size)) assert(false && "Failed to grow buffer");
+    }
+
+    buff->data[buff->pos]= c;
+    buff->pos++;
 }

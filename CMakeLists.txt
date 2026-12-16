@@ -9,26 +9,32 @@ include_directories(
 
 add_compile_options(-g)
 
-add_link_options(-fsanitize=address)
-add_compile_options(-fsanitize=address)
+#add_link_options(-fsanitize=address)
+#add_compile_options(-fsanitize=address)
+
+#add_link_options(-fsanitize=undefined)
+#add_compile_options(-fsanitize=undefined)
+
+#add_link_options(-fsanitize=thread)
+#add_compile_options(-fsanitize=thread)
 
 add_executable(ATOMICA main.c
         Lexer/Token.c
         Lexer/Token.h
         Lexer/Lexer.c
         Lexer/Lexer.h
-        shared/Array.c
-        shared/Array.h
+        Shared/Array.c
+        Shared/Array.h
         Parser/Parser.c
         Parser/Parser.h
-        shared/Math.h
+        Shared/Math.h
         Parser/Parserr/Parserr.c
         Parser/Parserr/Parserr.h
         Parser/Shunt/ShuntingYard.c
         Parser/Shunt/ShuntingYard.h
         Parser/SharedParsing.h
-        shared/String.c
-        shared/String.h
+        Shared/String.c
+        Shared/String.h
         Parser/Node.c
         Parser/Node.h
         Error.h
@@ -37,14 +43,14 @@ add_executable(ATOMICA main.c
         Parser/TLSCollection/TLSPass.h
         Gluon/Jobs/Job.c
         Gluon/Jobs/Job.h
-        shared/QueueBlocking.c
-        shared/QueueBlocking.h
-        shared/ArrayG.c
-        shared/ArrayG.h
+        Shared/QueueBlocking.c
+        Shared/QueueBlocking.h
+        Shared/ArrayG.c
+        Shared/ArrayG.h
         Gluon/Gluon.c
         Gluon/Gluon.h
-        shared/Buffer.c
-        shared/Buffer.h
+        Shared/Buffer.c
+        Shared/Buffer.h
         Logger/Logger.c
         Logger/Logger.h
         Gluon/File/File.c
@@ -56,8 +62,16 @@ add_executable(ATOMICA main.c
         Hadron/Scope/GlobalScope.c
         Hadron/Scope/GlobalScope.h
         Gluon/File/FileID.h
-        shared/ArrayBucket.h
-        shared/ArrayBucketG.h
+        Shared/ArrayBucket.h
+        Shared/ArrayBucketG.h
+        Shared/HashDict.c
+        Shared/HashDict.h
+        Parser/StringInterner.c
+        Parser/StringInterner.h
+        Hadron/Scope/LocalScope.c
+        Hadron/Scope/LocalScope.h
+        Hadron/Scope/Scope.c
+        Hadron/Scope/Scope.h
 )
 
 

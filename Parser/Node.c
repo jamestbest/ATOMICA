@@ -8,6 +8,8 @@
 #include <stdio.h>
 
 #include "SharedParsing.h"
+#include "StringInterner.h"
+#include "Gluon/Gluon.h"
 #include "Logger/Logger.h"
 
 typedef enum {
@@ -133,9 +135,9 @@ const char* node_type_string(const NodeType type) {
 NodeIf get_node_if(const NodeIndex ni) {
     UNWRAP_LR(start, end)
 
-    const NodeIndex cond= NodeIndex_array_get(&node_extra_array, start);
-    const NodeIndex output= NodeIndex_array_get(&node_extra_array, start + 1);
-    const NodeIndex else_= NodeIndex_array_get(&node_extra_array, start + 2);
+    const NodeIndex cond= NodeIndex_array_get(&current_job.shared.node_extra_array, start);
+    const NodeIndex output= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 1);
+    const NodeIndex else_= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 2);
 
     assert(end == start + 2);
 
@@ -155,6 +157,10 @@ NodeFuncCall get_node_func_call(const NodeIndex ni) {
     };
 
     return node;
+}
+
+bool is_declaration(const NodeType type) {
+    return type == NT_CONST_DECL || type == NT_VAR_DECL;
 }
 
 static void print_child(const NodeIndex ni) {
@@ -195,7 +201,7 @@ static void print_child_token_ambiguous(const Token tok, bool is_last) {
 
 static void print_token_as_node(const Token tok) {
     print_node_prefix();
-    print_token(tok, -1, -1, source);
+    logger_add_token(tok, -1, -1, current_job.shared.source);
 
     logger_fadd("\n");
 }
@@ -203,6 +209,72 @@ static void print_token_as_node(const Token tok) {
 void print_root_node(const NodeIndex ni) {
     print_node(ni);
     logger_commit();
+}
+
+static bool node_has_token(const NodeType type) {
+    switch (type) {
+        case NT_ROOT:
+        case NT_VAR_DECL:
+        case NT_CONST_DECL:
+        case NT_PARAM:
+        case NT_TYPED_IDENTIFIER:
+        case NT_TYPE_LINK:
+        case NT_DATA_FIELD:
+        case NT_DATA_VARIANT:
+        case NT_IDENTIFIER_LIST:
+        case NT_EXPR_VARIABLE:
+        case NT_EXPR_FUNC_CALL:
+            return false;
+        case NT_COMPOUND_STATEMENT:
+        case NT_IMPORT_STATEMENT:
+        case NT_IF_EXPR:
+        case NT_ELSE_EXPR:
+        case NT_DO_WHILE_EXPR:
+        case NT_WHILE_EXPR:
+        case NT_FOR_EACH_EXPR:
+        case NT_FOR_EXPR:
+        case NT_LAMBDA:
+        case NT_LAMBDA_HEADER:
+        case NT_TYPE_ERRORABLE:
+        case NT_TYPE_ARRAY_STATIC:
+        case NT_TYPE_ARRAY_DYNAMIC:
+        case NT_TYPE_ARRAY_LINK:
+        case NT_TYPE_ARRAY_POOL:
+        case NT_TYPE_ARRAY_SLICE:
+        case NT_TYPE_NULLABLE:
+        case NT_TYPE_POINTER:
+        case NT_TYPE_MARKED:
+        case NT_TYPE_BASE:
+        case NT_TYPE_CONST:
+        case NT_TYPE_DATA:
+        case NT_DATA_FIELDS:
+        case NT_DATA_PARAMETERISED_FIELDS:
+        case NT_IDENTIFIER:
+        case NT_EXPR_CODE_LITERAL:
+        case NT_EXPR_LITERAL:
+        case NT_EXPR_LITERAL_ARRAY:
+        case NT_EXPR_OPERATOR_BINARY:
+        case NT_EXPR_OPERATOR_UNARY:
+        case NT_EXPR_OPERATOR_TERNARY:
+        case NT_EXPR_ARRAY_INDEX:
+        case NT_EXPR_RETURN:
+        case NT_EXPR_RETURN_ERROR:
+        case NT_EXPR_YIELD:
+        case NT_EXPR_YIELD_ERROR:
+        case NT_EXPR_BREAK:
+        case NT_EXPR_BREAK_ERROR:
+        case NT_EXPR_CONTINUE:
+        case NT_EXPR_DEFER:
+        case NT_EXPR_DEFER_ERROR:
+        case NT_IDENTIFIER_LITERAL:
+            return true;
+        default: assert(false);
+    }
+}
+
+static void print_linked_ident(const NodeIndex ident) {
+    const IdentID id= GET_LHS(ident);
+    logger_fadd("Ident= %s (%u)", interner_get_string(id), id);
 }
 
 void print_node(const NodeIndex ni) {
@@ -218,10 +290,12 @@ void print_node(const NodeIndex ni) {
 
     const NodeType type= GET_TYPE(ni);
 
-    logger_fadd("<%zu %s:", ni, node_type_string(type));
+    logger_fadd("<%u %s:", ni, node_type_string(type));
     const Token tok= GET_TOKEN(ni);
-    print_token(tok, -1, -1, source);
-    logger_fadd(" ");
+    if (node_has_token(type)) {
+        logger_add_token(tok, -1, -1, current_job.shared.source);
+        logger_fadd(" ");
+    }
 
     switch (type) {
         case NT_ROOT:
@@ -237,15 +311,14 @@ void print_node(const NodeIndex ni) {
 
             logger_fadd(">\n");
             for (size_t i = extra_start; i < extra_end + 1; ++i) {
-                const NodeIndex c_ni= NodeIndex_array_get(&node_extra_array, i);
+                const NodeIndex c_ni= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
                 print_child_ambiguous(c_ni, i == extra_end);
             }
             break;
         }
         case NT_VAR_DECL:
         case NT_CONST_DECL: {
-            logger_fadd("Ident= ");
-            print_token_value(tok);
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
 
             const NodeIndex lhs= GET_LHS(ni);
             if (lhs == NODE_INDEX_NONE) {
@@ -288,17 +361,18 @@ void print_node(const NodeIndex ni) {
             if (start != return_type) {
                 // there are params
                 for (NodeIndex i = start; i < end; ++i) {
-                    const NodeIndex param= NodeIndex_array_get(&node_extra_array, i);
+                    const NodeIndex param= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
                     print_child(param);
                 }
             }
 
-            print_last_child(NodeIndex_array_get(&node_extra_array, return_type));
+            print_last_child(NodeIndex_array_get(&current_job.shared.node_extra_array, return_type));
 
             break;
         }
         case NT_PARAM: {
             UNWRAP_LR(return_type, default_value)
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
 
             logger_fadd(">\n");
 
@@ -311,9 +385,7 @@ void print_node(const NodeIndex ni) {
             break;
         }
         case NT_TYPED_IDENTIFIER: {
-            logger_fadd("Ident= ");
-            print_token_value(tok);
-
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
 
             print_last_child(GET_LHS(ni));
@@ -322,11 +394,9 @@ void print_node(const NodeIndex ni) {
         case NT_TYPE_ERRORABLE: {
             logger_fadd(">\n");
 
-            UNWRAP_LR(error_as_index, return_type)
-            const Token error_token= NODE_INDEX_AS_TOKEN(error_as_index);
-
-            if (error_as_index != NODE_INDEX_NONE) {
-                print_child_token(error_token);
+            UNWRAP_LR(error_ident, return_type)
+            if (error_ident != NODE_INDEX_NONE) {
+                print_child(error_ident);
             }
 
             print_last_child(return_type);
@@ -364,8 +434,12 @@ void print_node(const NodeIndex ni) {
 
             break;
         }
-        case NT_TYPE_BASE:
+        case NT_TYPE_BASE: {
+            logger_fadd(">\n");
+            break;
+        }
         case NT_TYPE_LINK: {
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
             break;
         }
@@ -405,7 +479,7 @@ void print_node(const NodeIndex ni) {
             ) break;
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex c_ni= NodeIndex_array_get(&node_extra_array, i);
+                const NodeIndex c_ni= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
 
                 print_child_ambiguous(c_ni, i == end);
             }
@@ -413,9 +487,7 @@ void print_node(const NodeIndex ni) {
             break;
         }
         case NT_DATA_FIELD: {
-            logger_fadd("Ident= ");
-            print_token_value(tok);
-
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
 
             UNWRAP_LR(type, default_value)
@@ -429,9 +501,7 @@ void print_node(const NodeIndex ni) {
             break;
         }
         case NT_DATA_VARIANT: {
-            logger_fadd("Ident= ");
-            print_token_value(tok);
-
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
 
             UNWRAP_LR(start, end);
@@ -441,13 +511,13 @@ void print_node(const NodeIndex ni) {
 
             for (size_t i= start; i < end; ++i) {
                 print_child_ambiguous(
-                    NodeIndex_array_get(&node_extra_array, i),
+                    NodeIndex_array_get(&current_job.shared.node_extra_array, i),
                     !has_default && i == end - 1
                 );
             }
 
             if (default_value != NODE_INDEX_NONE) {
-                print_last_child(NodeIndex_array_get(&node_extra_array, default_value));
+                print_last_child(NodeIndex_array_get(&current_job.shared.node_extra_array, default_value));
             }
 
             break;
@@ -462,7 +532,7 @@ void print_node(const NodeIndex ni) {
             UNWRAP_LR(start, end)
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex elem= NodeIndex_array_get(&node_extra_array, i);
+                const NodeIndex elem= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
 
                 print_child_ambiguous(
                     elem,
@@ -494,25 +564,27 @@ void print_node(const NodeIndex ni) {
             logger_fadd(">\n");
 
             UNWRAP_L(start)
-            print_child(NodeIndex_array_get(&node_extra_array, start));
-            print_child(NodeIndex_array_get(&node_extra_array, start + 1));
-            print_last_child(NodeIndex_array_get(&node_extra_array, start + 2));
+            print_child(NodeIndex_array_get(&current_job.shared.node_extra_array, start));
+            print_child(NodeIndex_array_get(&current_job.shared.node_extra_array, start + 1));
+            print_last_child(NodeIndex_array_get(&current_job.shared.node_extra_array, start + 2));
 
             break;
         }
         case NT_EXPR_VARIABLE: {
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
             break;
         }
         case NT_EXPR_FUNC_CALL: {
             const NodeFuncCall node= get_node_func_call(ni);
 
-            logger_fadd("args: %zu ", node.arg_count);
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
+            logger_fadd(" args: %zu ", node.arg_count);
             logger_fadd(">\n");
 
             for (size_t i = 0; i < node.arg_count; ++i) {
                 const size_t arg_idx= node.arg_start + i;
-                const NodeIndex arg= NodeIndex_array_get(&node_extra_array, arg_idx);
+                const NodeIndex arg= NodeIndex_array_get(&current_job.shared.node_extra_array, arg_idx);
 
                 print_child_ambiguous(arg, i == node.arg_count - 1);
             }
@@ -520,6 +592,7 @@ void print_node(const NodeIndex ni) {
             break;
         }
         case NT_EXPR_ARRAY_INDEX: {
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
 
             UNWRAP_L(expr)
@@ -596,10 +669,10 @@ void print_node(const NodeIndex ni) {
 
             UNWRAP_LR(start, end);
 
-            const NodeIndex elem= NodeIndex_array_get(&node_extra_array, start);
-            const NodeIndex array= NodeIndex_array_get(&node_extra_array, start + 1);
-            const NodeIndex with_name= NodeIndex_array_get(&node_extra_array, start + 2);
-            const NodeIndex output_expr= NodeIndex_array_get(&node_extra_array, start + 3);
+            const NodeIndex elem= NodeIndex_array_get(&current_job.shared.node_extra_array, start);
+            const NodeIndex array= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 1);
+            const NodeIndex with_name= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 2);
+            const NodeIndex output_expr= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 3);
 
             if (array == NODE_INDEX_NONE) {
                 print_child(elem);
@@ -624,9 +697,9 @@ void print_node(const NodeIndex ni) {
 
             UNWRAP_L(start);
 
-            const NodeIndex setup_expr= NodeIndex_array_get(&node_extra_array, start);
-            const NodeIndex condition_expr= NodeIndex_array_get(&node_extra_array, start + 1);
-            const NodeIndex iteration_expr= NodeIndex_array_get(&node_extra_array, start + 2);
+            const NodeIndex setup_expr= NodeIndex_array_get(&current_job.shared.node_extra_array, start);
+            const NodeIndex condition_expr= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 1);
+            const NodeIndex iteration_expr= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 2);
 
             if (setup_expr != NODE_INDEX_NONE) {
                 print_child_ambiguous(
@@ -657,17 +730,19 @@ void print_node(const NodeIndex ni) {
             print_last_child(statement);
             break;
         case NT_IDENTIFIER: {
+            print_linked_ident(ni);
             logger_fadd(">\n");
 
             break;
         }
         case NT_IDENTIFIER_LIST: {
+            print_linked_ident(TOKEN_AS_NODE_INDEX(tok));
             logger_fadd(">\n");
 
             UNWRAP_LR(start, end);
 
             for (size_t i = start; i < end + 1; ++i) {
-                const NodeIndex child= NodeIndex_array_get(&node_extra_array, i);
+                const NodeIndex child= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
                 print_child_ambiguous(child, i == end);
             }
 
@@ -675,7 +750,7 @@ void print_node(const NodeIndex ni) {
         }
         case NT_EXPR_CODE_LITERAL: {
             UNWRAP_LR(start, end)
-            const MyTokenSource token_source= *(MyTokenSource*)NodeIndex_array_ptr(&node_extra_array, start);
+            const MyTokenSource token_source= *(MyTokenSource*)NodeIndex_array_ptr(&current_job.shared.node_extra_array, start);
             const size_t token_count= token_source.end_idx - token_source.start_idx + 1;
             logger_fadd("(%zu token%s) ", token_count, token_count > 1 ? "s": "");
             logger_fadd(">\n");

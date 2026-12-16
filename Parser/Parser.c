@@ -9,6 +9,7 @@
 
 #include "ParserInternal.h"
 #include "SharedParsing.h"
+#include "StringInterner.h"
 #include "Gluon/Gluon.h"
 #include "Gluon/File/File.h"
 #include "Gluon/Jobs/Job.h"
@@ -16,7 +17,7 @@
 #include "Lexer/Token.h"
 #include "Logger/Logger.h"
 #include "Parserr/Parserr.h"
-#include "shared/String.h"
+#include "Shared/String.h"
 #include "Shunt/ShuntingYard.h"
 #include "Lexer/TokenSource.h"
 
@@ -25,17 +26,14 @@
 
 __thread MyTokenSource source;
 
-__thread NodeArray node_array;
-// if lhs or rhs are NODE_INDEX_NONE then there is no data in the extra_array
-__thread NodeIndexArray node_extra_array;
-
 #define EXPECTED_NODE_COUNT 100
 
+// todo: this is not thread safe at all btw
 #define MAX_ENTRY_POINTS 10
 NodeIndex entry_points[MAX_ENTRY_POINTS];
-size_t entry_point_pos;
+size_t entry_point_pos= 0;
 
-static TLSID tls_id;
+static TLSID tls_id= 0;
 size_t get_tls_id() {
     bool done= false;
     size_t c_val;
@@ -47,65 +45,46 @@ size_t get_tls_id() {
     return c_val;
 }
 
-static bool is_declaration(const NodeType type) {
-    return type == NT_CONST_DECL || type == NT_VAR_DECL;
-}
-
-NodeRes parse(MyTokenSource source_) {
+int parse(MyTokenSource source_, NodeIndexArray* output) {
     source= source_;
 
     source.current_idx= source.start_idx;
 
-    setup_node_array();    // todo: this will corrupt results that are returned
-    node_extra_array= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
-    node_extra_array.pos++;
+    setup_node_arrays();
 
     const NodeIndex root= node_create(NT_ROOT, (Token){.type= TT_IGNORE});
+    *output= NodeIndex_array_construct(10);
 
-    NodeIndexArray temp= NodeIndex_array_construct(10);
     while (source.current_idx <= source.end_idx) {
         eat_all_delimiters();
 
         if (check(TT_EOTS)) break;
 
         const NodeRes res= parse_top_level_statement();
-        if (res.errcode != EC_SUCCESS) return NODE_FAIL(res.errcode);
+        if (res.errcode != EC_SUCCESS) return res.errcode;
         // we need a mapping from
         //  names -> tlsids + node indexes + flags for where it came from, extern or intern
         // "x" -> 12, 100
         // import "file.atm" -> here we add all the TLSs in that file to the global scope
 
-        const size_t c_tls_id= get_tls_id();
-
         const NodeType type= GET_TYPE(res.index);
-        if (is_declaration(type)) {
-            const GlobalScopeEntry entry= create_global_scope_entry(
-                c_tls_id,
-                lex_get_ident(GET_TOKEN(res.index).buffer_index),
-                res.index
-            );
-            const bool add_res=add_to_global_scope(entry);
-            if (!add_res) return NODE_FAIL(EC_FAIL);
-
-            print_all_global_scope_entries();
-        } else if (type == NT_IMPORT_STATEMENT) {
+        if (type == NT_IMPORT_STATEMENT) {
             // todo: do something with the import statement to link the fact that global scope
             //  elements could appear when it has completed parsing
-        } else assert(false);
+        } else assert(is_declaration(type));
 
         const NodeIndex ni= res.index;
-        NodeIndex_array_add(&temp, ni);
+        NodeIndex_array_add(output, ni);
     }
 
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
-    const NodeIndex end= start + temp.pos - 1;
+    // for debugging only / printing
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, output->data, output->pos);
+    const NodeIndex end= start + output->pos - 1;
     SET_LHS(start, root);
     SET_RHS(end, root);
-
-    NodeIndex_array_destroy(&temp);
-
     print_root_node(root);
-    return NODE_SUCC(root);
+
+    return EC_SUCCESS;
 }
 
 static NodeRes parse_top_level_statement() {
@@ -117,7 +96,7 @@ static NodeRes parse_top_level_statement() {
         case TT_KEYWORD_ENTRY: return parse_entry_statement();
         default: {
             parse_error("Expected variable declaration or import statement at top level of program. Found: ");
-            print_token(t, -1, -1, source);
+            logger_add_token(t, -1, -1, source);
             logger_newline();
             return NODE_FAIL(EC_FAIL);
         }
@@ -157,7 +136,10 @@ static NodeRes parse_variable_declaration() {
     //     - '      (maybe)
     //     - ?      (probably not)
 
-    const Token ident= consume();
+    const NodeRes ident_res= parse_identifier("Variable declaration");
+    PROP_FAIL(ident_res);
+    const NodeIndex ident= ident_res.index;
+
     if (!EXPECT(TT_COLON)) {
         return unexpected(TT_COLON, current(),
             "Variable declaration requires colon after identifier");
@@ -215,7 +197,7 @@ static NodeRes parse_variable_declaration() {
     }
 
 parse_vd_no_value:;
-    const NodeIndex ni= node_create(node_type, ident);
+    const NodeIndex ni= node_create(node_type, NODE_INDEX_AS_TOKEN(ident));
     SET_LHS(type, ni);
     SET_RHS(value, ni);
 
@@ -228,12 +210,11 @@ static NodeRes parse_type_errorable() {
     NodeIndex ni;
 
     if (!check(TT_OPERATOR_AMBIGUOUS_EXCLAMATION)) {
-        Token identifier;
-        if (!expect(TT_IDENTIFIER, &identifier)) {
-            return unexpected(TT_IDENTIFIER, current(), "Currently error return types must be identifiers.\n");
-        }
+        const NodeRes ident_res= parse_identifier("Variable declaration requires colon after identifier");
+        PROP_FAIL(ident_res);
+        const NodeIndex ident= ident_res.index;
 
-        error_types= TOKEN_AS_NODE_INDEX(identifier);
+        error_types= ident;
 
         if (!check(TT_OPERATOR_AMBIGUOUS_EXCLAMATION)) {
             return unexpected(TT_OPERATOR_AMBIGUOUS_EXCLAMATION, current(), "<<DEV>> How did we get here, we are parsing an errorable, but did not get an exclamation after identifier");
@@ -273,10 +254,9 @@ static NodeRes parse_type_pointer() {
 // <ident>: <type>
 // NT_TYPED_IDENTIFIER
 static NodeRes parse_typed_identifier() {
-    Token ident;
-    if (!expect(TT_IDENTIFIER, &ident)) {
-        return unexpected(TT_IDENTIFIER, current(), "Data field must start with an identifier, followed by a type after a colon, e.g. x: i4.\n");
-    }
+    const NodeRes ident_res= parse_identifier("Data field must start with an identifier, followed by a type after a colon, e.g. x: i4");
+    PROP_FAIL(ident_res);
+    const NodeIndex ident= ident_res.index;
 
     if (!EXPECT(TT_COLON)) {
         return unexpected(TT_COLON, current(), "Data field must start with an identifier, followed by a type after a colon, e.g. x: i4.\n");
@@ -285,7 +265,7 @@ static NodeRes parse_typed_identifier() {
     const NodeRes type_res= parse_type();
     PROP_FAIL(type_res)
 
-    const NodeIndex ni= node_create(NT_TYPED_IDENTIFIER, ident);
+    const NodeIndex ni= node_create(NT_TYPED_IDENTIFIER, NODE_INDEX_AS_TOKEN(ident));
     SET_LHS(type_res.index, ni);
     SET_RHS(NODE_INDEX_NONE, ni);
 
@@ -326,7 +306,7 @@ static NodeRes parse_data_param_fields() {
         const NodeRes field_res= parse_typed_identifier();
         PROP_FAIL(field_res);
 
-        const size_t extra_index= NodeIndex_array_add(&node_extra_array, field_res.index);
+        const size_t extra_index= NodeIndex_array_add(&current_job.shared.node_extra_array, field_res.index);
         if (elem_idx == 0) extra_start= extra_index;
         assert(extra_index == (extra_start + elem_idx));
         elem_idx++;
@@ -347,10 +327,9 @@ static NodeRes parse_data_param_fields() {
 }
 
 static NodeRes parse_data_variant() {
-    Token ident_tok;
-    if (!expect(TT_IDENTIFIER, &ident_tok)) {
-        assert(false && "Attempting to parse data variant without starting with idenfitier.\n");
-    }
+    const NodeRes ident_res= parse_identifier("Attempting to parse data variant without starting with idenfitier");
+    PROP_FAIL(ident_res);
+    const NodeIndex ident= ident_res.index;
 
     NodeIndexArray temp= NodeIndex_array_construct(4);
     if (EXPECT(TT_LPAREN)) {
@@ -379,10 +358,10 @@ parse_data_variant_no_types:;
         default_value_index= default_value_res.index;
     }
 
-    const NodeIndex ni= node_create(NT_DATA_VARIANT, ident_tok);
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex ni= node_create(NT_DATA_VARIANT, NODE_INDEX_AS_TOKEN(ident));
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     // adding in the default value
-    NodeIndex_array_add(&node_extra_array, default_value_index);
+    NodeIndex_array_add(&current_job.shared.node_extra_array, default_value_index);
     const NodeIndex extra_end= extra_start + temp.pos;
     SET_LHS(extra_start, ni);
     SET_RHS(extra_end, ni);
@@ -436,7 +415,7 @@ static NodeRes parse_data_fields() {
     
 parse_data_fields_no_fields:
 parse_data_fields_no_variants:;
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     
     const NodeIndex ni= node_create(NT_DATA_FIELDS, brace_tok);
 
@@ -558,13 +537,17 @@ NodeRes parse_type() {
         goto parse_type_end;
     }
 
-    Token tok;
-    if (expect(TT_IDENTIFIER, &tok)) {
-        const NodeIndex ni= node_create(NT_TYPE_LINK, tok);
+    if (check(TT_IDENTIFIER)) {
+        const NodeRes ident_res= parse_identifier("");
+        PROP_FAIL(ident_res);
+        const NodeIndex ident= ident_res.index;
+
+        const NodeIndex ni= node_create(NT_TYPE_LINK, NODE_INDEX_AS_TOKEN(ident));
         res= NODE_SUCC(ni);
         goto parse_type_postfix;
     }
 
+    Token tok;
     if (between(current().type, TT_INTERNAL_TYPE_START, TT_INTERNAL_TYPE_END)) {
         tok= consume();
 
@@ -648,7 +631,7 @@ NodeRes parse_type() {
     }
 
     parse_error("Unable to parse type. Starter token is not valid\n");
-    print_token(current(), -1, -1, source);
+    logger_add_token(current(), -1, -1, source);
     return NODE_FAIL(EC_FAIL);
 
 parse_type_postfix:
@@ -685,7 +668,7 @@ NodeRes parse_array_literal() {
     }
 
 parse_array_literal_no_elements:
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_EXPR_LITERAL_ARRAY, lbracket);
@@ -707,7 +690,7 @@ static int parse_directive_insert() {
 
     const size_t end_of_insert= source.current_idx;
 
-    const MyTokenSource new_source= *(MyTokenSource*)NodeIndex_array_ptr(&node_extra_array, GET_LHS(dollar_res.index));
+    const MyTokenSource new_source= *(MyTokenSource*)NodeIndex_array_ptr(&current_job.shared.node_extra_array, GET_LHS(dollar_res.index));
     combine_source(&source, new_source, insert_idx, end_of_insert - insert_idx);
     source.current_idx= insert_idx;
 
@@ -751,9 +734,9 @@ static NodeRes parse_code_literal() {
         return unexpected(TT_RBRACE, current(), "Code literals must be enclosed in ${}\n");
     }
 
-    const NodeIndex start= array_add_dyn((Array*)&node_extra_array, &new_source, sizeof(MyTokenSource));
+    const NodeIndex start= array_add_dyn((Array*)&current_job.shared.node_extra_array, &new_source, sizeof(MyTokenSource));
     SET_LHS(start, ni);
-    SET_RHS(node_extra_array.pos - 1, ni);
+    SET_RHS(current_job.shared.node_extra_array.pos - 1, ni);
 
     return NODE_SUCC(ni);
 }
@@ -766,6 +749,8 @@ static NodeRes parse_identifier_literal() {
     }
 
     const NodeIndex ni= node_create(NT_IDENTIFIER_LITERAL, ident);
+    const IdentID id= check_ident(lex_get_ident(ident.buffer_index));
+    SET_LHS(id, ni);
 
     return NODE_SUCC(ni);
 }
@@ -817,10 +802,9 @@ NodeRes parse_lambda_header() {
         // lhs: type
         // rhs: default value | NONE
 
-        Token ident;
-        if (!expect(TT_IDENTIFIER, &ident)) {
-            return unexpected(TT_IDENTIFIER, current(), "Lambda header parameters must start with an identifier. E.g. x: i4\n");
-        }
+        const NodeRes ident_res= parse_identifier("Lambda header parameters must start with an identifier. E.g. x: i4");
+        PROP_FAIL(ident_res);
+        const NodeIndex ident= ident_res.index;
 
         if (!EXPECT(TT_COLON)) return unexpected(TT_COLON, current(), "Lambda header parameters must have a colon after the name.\n");
 
@@ -828,7 +812,7 @@ NodeRes parse_lambda_header() {
         NodeRes type_res= parse_type();
         PROP_FAIL(type_res);
 
-        const NodeIndex param_index= node_create(NT_PARAM, ident);
+        const NodeIndex param_index= node_create(NT_PARAM, NODE_INDEX_AS_TOKEN(ident));
         SET_LHS(type_res.index, param_index);
         SET_RHS(NODE_INDEX_NONE, param_index);
 
@@ -848,8 +832,8 @@ parse_lambda_header_no_params:;
     PROP_FAIL(return_type_res);
 
     const NodeIndex header_index= node_create(NT_LAMBDA_HEADER, paren_token);
-    const NodeIndex extra_start= NodeIndex_array_add_bulk(&node_extra_array, params.data, params.pos);
-    NodeIndex_array_add(&node_extra_array, return_type_res.index);
+    const NodeIndex extra_start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, params.data, params.pos);
+    NodeIndex_array_add(&current_job.shared.node_extra_array, return_type_res.index);
     const NodeIndex extra_end= extra_start + params.pos;
 
     SET_LHS(extra_start, header_index);
@@ -920,7 +904,7 @@ NodeRes parse_compound_statement() {
         NodeIndex_array_add(&temp, statement_res.index);
     }
 
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_COMPOUND_STATEMENT, lbrace);
@@ -942,8 +926,7 @@ static NodeRes parse_expr(bool allow_trailing_parens) {
 }
 
 static NodeRes parse_function_call() {
-    const Token ident= consume();
-    assert(ident.type == TT_IDENTIFIER && "parsing function call but didn't get identifier first.\n");
+    const NodeRes ident= parse_identifier("parsing function call but didn't get identifier first");
 
     assert(EXPECT(TT_LPAREN) && "parsing function call but did not get LPAREN after ident.\n");
 
@@ -961,8 +944,8 @@ static NodeRes parse_function_call() {
     if (!EXPECT(TT_RPAREN)) return unexpected(TT_RPAREN, current(), "Function call arguments must be enclosed in parenthesis, got left but not right.\n");
 
 parse_function_call_no_args:;
-    const NodeIndex ni= node_create(NT_EXPR_FUNC_CALL, ident);
-    const size_t extra_start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex ni= node_create(NT_EXPR_FUNC_CALL, NODE_INDEX_AS_TOKEN(ident.index));
+    const size_t extra_start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     const size_t extra_end= extra_start + temp.pos - 1;
 
     SET_LHS(extra_start, ni);
@@ -975,9 +958,9 @@ parse_function_call_no_args:;
 
 static NodeRes parse_array_index() {
     // <ident>[<expr>]
-    const Token ident= consume();
+    const NodeRes ident= parse_identifier("parsing array index, first token is not ident");
+    PROP_FAIL(ident);
 
-    assert(ident.type == TT_IDENTIFIER && "parsing array index, first token is not ident.\n");
     assert(EXPECT(TT_LBRACKET) && "parsing array index, did not find LBRACKET after ident.\n");
 
     const NodeRes expr_res= parse_expr(false);
@@ -987,14 +970,29 @@ static NodeRes parse_array_index() {
         return unexpected(TT_RBRACKET, current(), "Array index must have right bracket after expression. E.g. a[1]\n");
     }
 
-    const NodeIndex ni= node_create(NT_EXPR_ARRAY_INDEX, ident);
+    const NodeIndex ni= node_create(NT_EXPR_ARRAY_INDEX, NODE_INDEX_AS_TOKEN(ident.index));
     SET_LHS(expr_res.index, ni);
     SET_RHS(NODE_INDEX_NONE, ni);
 
     return NODE_SUCC(ni);
 }
 
-NodeRes parse_identifier() {
+// just the ident
+NodeRes parse_identifier(const char* context) {
+    Token tok;
+    if (!expect(TT_IDENTIFIER, &tok)) {
+        logger_errorf("Failed to parse identifier. Context: %s.\n", context);
+        return NODE_FAIL(EC_FAIL);
+    }
+
+    const IdentID id= check_ident(lex_get_ident(tok.buffer_index));
+    const NodeIndex ni= node_create(NT_IDENTIFIER, tok);
+    SET_LHS(id, ni);
+
+    return NODE_SUCC(ni);
+}
+
+NodeRes parse_identifier_expression() {
     // variable
     // function call
     // an array index x[]
@@ -1003,10 +1001,10 @@ NodeRes parse_identifier() {
     if (peeked_type == TT_LPAREN) return parse_function_call();
     if (peeked_type == TT_LBRACKET) return parse_array_index();
 
-    const Token ident= consume();
-    const NodeIndex ni= node_create(NT_EXPR_VARIABLE, ident);
+    const NodeRes ident= parse_identifier("identifier expression");
+    PROP_FAIL(ident);
 
-    return NODE_SUCC(ni);
+    return NODE_SUCC(ident.index);
 }
 
 NodeRes parse_ret() {
@@ -1157,7 +1155,7 @@ NodeRes parse_for_each() {
     NodeIndex_array_add(&temp, output_res.index);
 
     const NodeIndex ni= node_create(NT_FOR_EACH_EXPR, for_token);
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     SET_LHS(start, ni);
@@ -1236,7 +1234,7 @@ parse_for_cstyle_no_cond:
 
     NodeIndex_array_add(&temp, output_res.index);
 
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, temp.data, temp.pos);
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, temp.data, temp.pos);
     const NodeIndex end= start + temp.pos - 1;
 
     const NodeIndex ni= node_create(NT_FOR_EXPR, for_token);
@@ -1404,7 +1402,7 @@ NodeRes parse_if() {
     };
 
     const NodeIndex ni= node_create(NT_IF_EXPR, if_token);
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array,
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array,
         to_add, 3
     );
 
@@ -1429,50 +1427,53 @@ static NodeRes parse_else() {
     return NODE_SUCC(ni);
 }
 
-static void setup_node_array() {
-    node_array.tokens= Token_array_construct(EXPECTED_NODE_COUNT);
-    node_array.types= NodeType_array_construct(EXPECTED_NODE_COUNT);
-    node_array.lhs= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
-    node_array.rhs= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
+static void setup_node_arrays() {
+    current_job.shared.node_array.tokens= Token_array_construct(EXPECTED_NODE_COUNT);
+    current_job.shared.node_array.types= NodeType_array_construct(EXPECTED_NODE_COUNT);
+    current_job.shared.node_array.lhs= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
+    current_job.shared.node_array.rhs= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
 
-    node_array.tokens.pos= 1;
-    node_array.types.pos= 1;
-    node_array.lhs.pos= 1;
-    node_array.rhs.pos= 1;
+    current_job.shared.node_array.tokens.pos= 1;
+    current_job.shared.node_array.types.pos= 1;
+    current_job.shared.node_array.lhs.pos= 1;
+    current_job.shared.node_array.rhs.pos= 1;
+
+    current_job.shared.node_extra_array= NodeIndex_array_construct(EXPECTED_NODE_COUNT);
+    current_job.shared.node_extra_array.pos++;
 }
 
 static void destroy_node_array() {
-    Token_array_destroy(&node_array.tokens);
-    NodeType_array_destroy(&node_array.types);
-    NodeIndex_array_destroy(&node_array.lhs);
-    NodeIndex_array_destroy(&node_array.rhs);
+    Token_array_destroy(&current_job.shared.node_array.tokens);
+    NodeType_array_destroy(&current_job.shared.node_array.types);
+    NodeIndex_array_destroy(&current_job.shared.node_array.lhs);
+    NodeIndex_array_destroy(&current_job.shared.node_array.rhs);
 }
 
 NodeIndex node_create(const NodeType type, const Token token) {
-    const size_t old_max= node_array.types.max_elements;
-    NodeType_array_add(&node_array.types, type);
+    const size_t old_max= current_job.shared.node_array.types.max_elements;
+    NodeType_array_add(&current_job.shared.node_array.types, type);
 
-    if (node_array.types.max_elements > old_max) {
-        array_resize((Array*)&node_array.tokens, node_array.types.max_elements);
-        array_resize((Array*)&node_array.lhs, node_array.types.max_elements);
-        array_resize((Array*)&node_array.rhs, node_array.types.max_elements);
+    if (current_job.shared.node_array.types.max_elements > old_max) {
+        array_resize((Array*)&current_job.shared.node_array.tokens, current_job.shared.node_array.types.max_elements);
+        array_resize((Array*)&current_job.shared.node_array.lhs, current_job.shared.node_array.types.max_elements);
+        array_resize((Array*)&current_job.shared.node_array.rhs, current_job.shared.node_array.types.max_elements);
     }
 
-    Token_array_add(&node_array.tokens, token);
+    Token_array_add(&current_job.shared.node_array.tokens, token);
 
-    node_array.lhs.pos++;
-    node_array.rhs.pos++;
+    current_job.shared.node_array.lhs.pos++;
+    current_job.shared.node_array.rhs.pos++;
 
-    return node_array.types.pos - 1;
+    return current_job.shared.node_array.types.pos - 1;
 }
 
 static VarDeclNode var_decl_node_get(NodeIndex index) {
-    if (index >= node_array.types.pos) assert(false);
+    if (index >= current_job.shared.node_array.types.pos) assert(false);
 
     return (VarDeclNode) {
-        .token= Token_array_get(&node_array.tokens, index),
-        .type= NodeIndex_array_get(&node_array.lhs, index),
-        .value= NodeIndex_array_get(&node_array.rhs, index)
+        .token= Token_array_get(&current_job.shared.node_array.tokens, index),
+        .type= NodeIndex_array_get(&current_job.shared.node_array.lhs, index),
+        .value= NodeIndex_array_get(&current_job.shared.node_array.rhs, index)
     };
 }
 

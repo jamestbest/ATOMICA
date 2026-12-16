@@ -11,8 +11,12 @@
 #include "Logger/Logger.h"
 #include "Parser/Parser.h"
 #include "Parser/TLSCollection/TLSPass.h"
-#include "shared/String.h"
+#include "Shared/String.h"
 #include "Gluon/File/File.h"
+#include "Hadron/Hadron.h"
+#include "Hadron/Scope/LocalScope.h"
+#include "Parser/SharedParsing.h"
+#include "Parser/StringInterner.h"
 
 // active todos
 static JobQB jobs;
@@ -48,7 +52,7 @@ void check_job_dependencies(Job job) {
 }
 
 static void pre_job(const Job job) {
-    logger_printf("<<PREJOB>> id: %zu file: %zu\n", job.job_id, job.file_info->file_id);
+    logger_printf("<<PREJOB>> (%s) id: %zu file: %zu\n", JOB_TYPE_STRINGS[job.type], job.job_id, job.file_info->file_id);
 
     if (job.type == JOB_LEX) {
         set_token_cache(0, 0);
@@ -59,16 +63,22 @@ static void pre_job(const Job job) {
     }
 
     if (job.type == JOB_PARSE) {
+        interner_init();
+        local_scope_init();
+
         set_token_cache(job.data.parse_source.start_line, job.data.parse_source.start_idx);
+    }
+
+    if (job.type == JOB_IR_GEN) {
     }
 }
 
-static void post_job(const Job job) {
+static void post_job(Job job) {
     logger_printf("<<POSTJOB>> id: %zu file: %zu\n", job.job_id, job.file_info->file_id);
     check_job_dependencies(job);
     switch (job.type) {
         case JOB_LEX: {
-            const Job next_job= create_tls_job(job.result.lex_result, NO_DEPENDENCY, job.file_info);
+            const Job next_job= create_tls_job(job.result.lex_result, NO_DEPENDENCY, job.file_info, job.shared);
             add_job(next_job);
             break;
         }
@@ -77,8 +87,17 @@ static void post_job(const Job job) {
             break;
         }
         case JOB_PARSE: {
-            const Job next_job= create_ir_job(job.result.parse_result, NO_DEPENDENCY, job.file_info);
-            add_job(next_job);
+            // because of insert the AST could contain multiple TLSs
+            const NodeIndexArray tlses= job.result.parse_result;
+            for (int i = 0; i < tlses.pos; ++i) {
+                NodeIndex tls_ni= NodeIndex_array_get(&tlses, i);
+
+                Job next_job= create_ir_job(tls_ni, NO_DEPENDENCY, job.file_info, job.shared);
+                next_job.shared.tls_id= get_tls_id();
+
+                add_job(next_job);
+            }
+
             break;
         }
         case JOB_IR_GEN:
@@ -102,13 +121,13 @@ static void run_job(Job* job) {
             break;
         }
         case JOB_PARSE: {
-            const NodeRes res= parse(job->data.parse_source);
-            if (res.errcode != EC_SUCCESS) job->state= JS_ERROR;
-            job->result.parse_result= res.index;
-
+            const int res= parse(job->data.parse_source, &job->result.parse_result);
+            if (res != EC_SUCCESS) job->state= JS_ERROR;
             break;
         }
         case JOB_IR_GEN:
+            const IRRes res= generate_ir(job->data.ir_gen_source);
+            if (res.errcode != EC_SUCCESS) job->state= JS_ERROR;
             break;
         case JOB_TIR_GEN:
             break;
@@ -167,12 +186,12 @@ FileID compile_file(const char* file_path, const FileID from_file_id) {
         file_path,
         from_file_id
     );
-    add_job(create_lex_job(file_path, info));
+    add_job(create_lex_job(file_path, info, (JobShared){0}));
 
     return info->file_id;
 }
 
-#define MAX_THREADS 10
+#define MAX_THREADS 1
 static pthread_t threads[MAX_THREADS];
 
 // the orchestrator

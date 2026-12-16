@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "shared/Math.h"
+#include "Shared/Math.h"
 
 Array array_construct(size_t element_size, size_t number_of_elements) {
     const size_t bytes= element_size * number_of_elements;

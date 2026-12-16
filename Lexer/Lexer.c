@@ -14,7 +14,7 @@
 #include "Gluon/Gluon.h"
 #include "Gluon/File/File.h"
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 #include "Logger/Logger.h"
 
 #define LEX_SUCC(x) (LexRes){.tokens= x, .errcode= EC_SUCCESS}

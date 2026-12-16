@@ -7,7 +7,7 @@
 #include <stdio.h>
 
 #include "Lexer.h"
-#include "shared/String.h"
+#include "Shared/String.h"
 #include "Logger/Logger.h"
 #include "Lexer/TokenSource.h"
 
@@ -187,7 +187,7 @@ void print_token_value(const Token t) {
 }
 
 // line and col can be -1 for unknown
-void print_token(const Token t, size_t line, size_t col, const MyTokenSource source) {
+void logger_add_token(const Token t, size_t line, size_t col, const MyTokenSource source) {
     logger_fadd("<TOKEN:%s@", token_type_string(t.type));
     if (t.type == TT_EOTS) {
         logger_fadd(">");
@@ -204,7 +204,7 @@ void print_token(const Token t, size_t line, size_t col, const MyTokenSource sou
 
 void print_all_tokens(const MyTokenSource source) {
     for (size_t i = source.start_idx; i <= source.end_idx; ++i) {
-        print_token(source.data[i], -1, -1, source);
+        logger_add_token(source.data[i], -1, -1, source);
         logger_newline();
     }
     logger_commit();

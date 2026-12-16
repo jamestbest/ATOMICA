@@ -4,9 +4,13 @@
 
 #include "Hadron.h"
 #include "HadronInternal.h"
+#include "Gluon/Gluon.h"
+#include "Logger/Logger.h"
 
 #include "Parser/SharedParsing.h"
 #include "Parser/Shunt/ShuntingYard.h"
+#include "Scope/LocalScope.h"
+#include "Scope/Scope.h"
 
 __thread HInstArray insts;
 
@@ -20,22 +24,177 @@ static __thread RefArray ir_extra_array;
 #define PROP_FAIL(e, res) if (e.errcode != EC_SUCCESS) return e;\
     Ref res= e.inst;
 
-IRRes generate_ir(NodeArray na, NodeIndex ni) {
-    node_array= na;
-    insts= HInst_array_construct(na.lhs.pos << 1);
-    ir_extra_array= Ref_array_construct(na.lhs.pos);
+IRRes generate_ir(NodeIndex ni) {
+    insts= HInst_array_construct(current_job.shared.node_array.lhs.pos << 1);
+    ir_extra_array= Ref_array_construct(current_job.shared.node_array.lhs.pos);
 
-    generate_lvalue(ni);
+    LocalScope scope= create_scope();
+    generate_statement(ni, &scope);
+    remove_scope(&scope);
+
+    return (IRRes) {
+        .errcode= EC_SUCCESS,
+        .instructions= insts
+    };
+}
+
+InstRes generate_brace(NodeIndex ni) {
+    CHECK_NI(ni);
+
+    LocalScope scope= create_scope();
+
+    const size_t start= GET_LHS(ni);
+    const size_t end= GET_RHS(ni);
+
+    InstRes res= GEN_FAIL;
+    if (start == NODE_INDEX_NONE || end == NODE_INDEX_NONE) {
+        assert(false);
+    }
+
+    for (size_t i = start; i <= end; ++i) {
+        const NodeIndex c_ni= NodeIndex_array_get(&current_job.shared.node_extra_array, i);
+
+        const InstRes c_inst= generate_statement(c_ni, &scope);
+        if (i == end) res= c_inst;
+    }
+
+    logger_add_local_scope(&scope);
+    logger_commit();
+
+    remove_scope(&scope);
+
+    GEN_SUCC(res.inst);
+}
+
+static InstRes generate_declaration(NodeIndex ni, LocalScope* scope) {
+    const Token ident_token= GET_TOKEN(ni);
+    const NodeIndex ident_ni= TOKEN_AS_NODE_INDEX(ident_token);
+    const IdentID ident_id= GET_LHS(ident_ni);
+
+    add_to_scope(scope, ident_id, current_job.shared.tls_id, ni);
+
+    return GEN_SUCC((Ref)0);
+}
+
+static InstRes generate_statement(NodeIndex ni, LocalScope* scope) {
+    CHECK_NI(ni);
+
+    switch (GET_TYPE(ni)) {
+        case NT_ROOT:
+            break;
+        case NT_COMPOUND_STATEMENT:
+            break;
+        case NT_VAR_DECL:
+        case NT_CONST_DECL:
+            return generate_declaration(ni, scope);
+        case NT_IMPORT_STATEMENT:
+            break;
+        case NT_IF_EXPR:
+            break;
+        case NT_ELSE_EXPR:
+            break;
+        case NT_DO_WHILE_EXPR:
+            break;
+        case NT_WHILE_EXPR:
+            break;
+        case NT_FOR_EACH_EXPR:
+            break;
+        case NT_FOR_EXPR:
+            break;
+        case NT_LAMBDA:
+            break;
+        case NT_LAMBDA_HEADER:
+            break;
+        case NT_PARAM:
+            break;
+        case NT_TYPED_IDENTIFIER:
+            break;
+        case NT_TYPE_ERRORABLE:
+            break;
+        case NT_TYPE_ARRAY_STATIC:
+            break;
+        case NT_TYPE_ARRAY_DYNAMIC:
+            break;
+        case NT_TYPE_ARRAY_LINK:
+            break;
+        case NT_TYPE_ARRAY_POOL:
+            break;
+        case NT_TYPE_ARRAY_SLICE:
+            break;
+        case NT_TYPE_NULLABLE:
+            break;
+        case NT_TYPE_POINTER:
+            break;
+        case NT_TYPE_MARKED:
+            break;
+        case NT_TYPE_BASE:
+            break;
+        case NT_TYPE_LINK:
+            break;
+        case NT_TYPE_CONST:
+            break;
+        case NT_TYPE_DATA:
+            break;
+        case NT_DATA_FIELDS:
+            break;
+        case NT_DATA_PARAMETERISED_FIELDS:
+            break;
+        case NT_DATA_FIELD:
+            break;
+        case NT_DATA_VARIANT:
+            break;
+        case NT_IDENTIFIER_LITERAL:
+            break;
+        case NT_IDENTIFIER:
+            break;
+        case NT_IDENTIFIER_LIST:
+            break;
+        case NT_EXPR_CODE_LITERAL:
+            break;
+        case NT_EXPR_LITERAL:
+            break;
+        case NT_EXPR_LITERAL_ARRAY:
+            break;
+        case NT_EXPR_OPERATOR_BINARY:
+            break;
+        case NT_EXPR_OPERATOR_UNARY:
+            break;
+        case NT_EXPR_OPERATOR_TERNARY:
+            break;
+        case NT_EXPR_VARIABLE:
+            break;
+        case NT_EXPR_FUNC_CALL:
+            break;
+        case NT_EXPR_ARRAY_INDEX:
+            break;
+        case NT_EXPR_RETURN:
+            break;
+        case NT_EXPR_RETURN_ERROR:
+            break;
+        case NT_EXPR_YIELD:
+            break;
+        case NT_EXPR_YIELD_ERROR:
+            break;
+        case NT_EXPR_BREAK:
+            break;
+        case NT_EXPR_BREAK_ERROR:
+            break;
+        case NT_EXPR_CONTINUE:
+            break;
+        case NT_EXPR_DEFER:
+            break;
+        case NT_EXPR_DEFER_ERROR:
+            break;
+    }
 }
 
 static InstRes generate_lvalue(NodeIndex ni) {
     CHECK_NI(ni)
 
-    switch (NodeType_array_get(&node_array.types, ni)) {
+    switch (GET_TYPE(ni)) {
         case NT_ROOT:
             break;
-        case NT_COMPOUND_STATEMENT:
-            break;
+        case NT_COMPOUND_STATEMENT: return generate_brace(ni);
         case NT_VAR_DECL:
             break;
         case NT_CONST_DECL:
@@ -323,7 +482,6 @@ static InstRes generate_binary_question(NodeIndex ni) {
     const size_t true_end_count= insts.pos;
     branch->true_count= true_end_count - true_start_count;
     ADD_INSTR(create_inst_yield(block_ref, r_inst));
-
     // generate the false
     const size_t false_start_count= insts.pos;
     const Ref unwrap_ref= ADD_INSTR(create_inst_unwrap_error(l_inst));

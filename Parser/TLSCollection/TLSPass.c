@@ -113,7 +113,8 @@ int collect_tls(const TokenArray tokens_, FileInfo* file_info) {
                 source= clone_source(source, end, start, start_line);
             }
 
-            Job job=create_parse_job(source, NO_DEPENDENCY, file_info);
+            Job job=create_parse_job(source, NO_DEPENDENCY, file_info, current_job.shared);
+            job.shared.source= source;
             logger_printf("Creating parse job for tls with %zu tokens starting line %zu. In file %zu with job id: %zu\n",
                 end - start + 1, start_line,
                 current_job.file_info->file_id,
@@ -132,7 +133,7 @@ int collect_tls(const TokenArray tokens_, FileInfo* file_info) {
             };
 
             logger_fadd("<<ERROR>> Found token at start of tls that is not a valid start ");
-            print_token(t, -1, -1, source);
+            logger_add_token(t, -1, -1, source);
             logger_newline();
             logger_commit();
             return EC_FAIL;

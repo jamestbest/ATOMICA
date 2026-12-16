@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include "shared/Math.h"
+#include "Shared/Math.h"
 #include "Lexer/Token.h"
 
 MyTokenSource clone_source(MyTokenSource source, size_t to, size_t from, size_t start_line) {

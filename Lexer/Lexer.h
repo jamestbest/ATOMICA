@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #include "Token.h"
-#include "shared/Buffer.h"
+#include "Shared/Buffer.h"
 
 typedef struct {
      int errcode;

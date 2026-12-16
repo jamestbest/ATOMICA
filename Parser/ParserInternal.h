@@ -32,6 +32,6 @@ static NodeIndex parse_type_append_postfixes(NodeIndex res);
 static NodeRes parse_else();
 
 static void destroy_node_array();
-static void setup_node_array();
+static void setup_node_arrays();
 
 #endif //ATOMICA_PARSERINTERNAL_H

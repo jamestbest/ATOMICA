@@ -5,8 +5,8 @@
 #ifndef ATOMICA_ARRAYBUCKETG_H
 #define ATOMICA_ARRAYBUCKETG_H
 
-#include "shared/ArrayBucket.h"
-#include "shared/ArrayG.h"
+#include "Shared/ArrayBucket.h"
+#include "Shared/ArrayG.h"
 
 #define BUCKET_ENTRYG_PROTO(type, name, size)\
     ARRAYG_PROTO(name##BucketEntry*, name##BucketEntry)

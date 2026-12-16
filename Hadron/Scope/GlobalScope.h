@@ -10,7 +10,7 @@
 #include "Gluon/File/FileID.h"
 #include "Parser/Node.h"
 #include "Parser/Parser.h"
-#include "shared/ArrayG.h"
+#include "Shared/ArrayG.h"
 
 typedef struct {
     const char* ident;

@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 #include "Error.h"
 #include "Lexer/Token.h"
 #include "Lexer/TokenSource.h"
@@ -27,11 +27,11 @@ typedef enum {
         // lhs, rhs= extra array
         // extra= [..]Statements
     NT_VAR_DECL,
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= type | NONE
         // rhs= value | NONE
     NT_CONST_DECL,
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= type | NONE
         // rhs= value | NONE
 
@@ -86,18 +86,18 @@ typedef enum {
         // lhs, rhs= extra
         // extra= [..]params, return type
     NT_PARAM,
-        // token: ident
+        // token: IDENT NodeIndex
         // lhs: type
         // rhs: default value | NONE
 
     NT_TYPED_IDENTIFIER,
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= type
         // rhs= NONE
 
     NT_TYPE_ERRORABLE,
         // token= !
-        // lhs= errors identifier TOKEN | NONE
+        // lhs= errors IDENT NodeIndex | NONE
         // rhs= return type index
 
     NT_TYPE_ARRAY_STATIC,
@@ -138,7 +138,7 @@ typedef enum {
         // lhs= NONE
         // rhs= NONE
     NT_TYPE_LINK, // identifier to another type
-        // token= identifier
+        // token= IDENT NodeIndex
         // lhs= NONE
         // rhs= NONE
     NT_TYPE_CONST,
@@ -163,11 +163,11 @@ typedef enum {
         // extra= [..]TYPED_IDENTIFIER
 
     NT_DATA_FIELD, // (struct like e.g. <name>: <type>) contains ident token & type in lhs
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= type
         // rhs= default value | NONE
     NT_DATA_VARIANT, // <name>(<types>)= <default>
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= start of extra
         // rhs= end of extra
         // extra= [..]types, default value | NONE
@@ -176,17 +176,17 @@ typedef enum {
     // NOT AN IDENTIFIER
     NT_IDENTIFIER_LITERAL,
         // token= ident
-        // lhs= NONE
+        // lhs= IdentID
         // rhs= NONE
 
     NT_IDENTIFIER,
         // token= ident,
-        // lhs= NONE
+        // lhs= IdentID
         // rhs= NONE
     NT_IDENTIFIER_LIST,
-        // token= first ident
+        // token= IDENT NodeIndex
         // lhs, rhs= extra
-        // extra= [..]Ident TOKENS
+        // extra= [..]IDENT NodeIndex
 
     NT_EXPR_CODE_LITERAL,
         // token= brace
@@ -213,16 +213,16 @@ typedef enum {
         // lhs, rhs= extra,
         // extra= left, middle, right operands
     NT_EXPR_VARIABLE,
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= NONE
         // rhs= NONE
     NT_EXPR_FUNC_CALL,
-        // token= ident,
+        // token= IDENT NodeIndex,
         // lhs= extra start,
         // rhs= extra end
         // extra= [..]arg, NT_EXPR_*
     NT_EXPR_ARRAY_INDEX,
-        // token= ident
+        // token= IDENT NodeIndex
         // lhs= index expr
         // rhs= NONE
 
@@ -267,6 +267,8 @@ typedef enum {
         // lhs= statement | NONE
         // rhs= NONE
 } NodeType;
+
+bool is_declaration(NodeType type);
 
 typedef struct {
     NodeIndex cond;

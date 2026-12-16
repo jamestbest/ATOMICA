@@ -5,7 +5,7 @@
 #ifndef ATOMICA_ARRAYBUCKET_H
 #define ATOMICA_ARRAYBUCKET_H
 
-#include "shared/Array.h"
+#include "Shared/Array.h"
 
 #define BUCKET_ENTRY_PROTO(type, name, size) \
     typedef struct {\

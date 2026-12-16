@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <pthread.h>
 
-#include "shared/ArrayBucketG.h"
+#include "Shared/ArrayBucketG.h"
 
 typedef int A;
 BUCKET_PROTO(A, A, 16)

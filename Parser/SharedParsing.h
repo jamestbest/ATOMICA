@@ -8,10 +8,6 @@
 #include "Parser.h"
 #include "Lexer/Token.h"
 
-extern __thread NodeArray node_array;
-extern __thread NodeIndexArray node_extra_array;
-extern __thread MyTokenSource source;
-
 void eat_all_delimiters();
 Token current();
 Token consume();
@@ -22,21 +18,22 @@ bool expect(MyTokenType type, Token* out);
 #define EXPECT(type) expect(type, NULL)
 bool between(MyTokenType type, MyTokenType start_exclusive, MyTokenType end_exclusive);
 
-#define SET_LHS(elem, index) (NodeIndex_array_set(&node_array.lhs, elem, index))
-#define SET_RHS(elem, index) (NodeIndex_array_set(&node_array.rhs, elem, index))
-#define SET_TOKEN(elem, index) (NodeIndex_array_set(&node_array.tokens, elem, index))
-#define SET_TYPE(elem, index) (NodeType_array_set(&node_array.types, elem, index))
+#define SET_LHS(elem, index) (NodeIndex_array_set(&current_job.shared.node_array.lhs, elem, index))
+#define SET_RHS(elem, index) (NodeIndex_array_set(&current_job.shared.node_array.rhs, elem, index))
+#define SET_TOKEN(elem, index) (NodeIndex_array_set(&current_job.shared.node_array.tokens, elem, index))
+#define SET_TYPE(elem, index) (NodeType_array_set(&current_job.shared.node_array.types, elem, index))
 
-#define GET_LHS(index) (NodeIndex_array_get(&node_array.lhs, index))
-#define GET_RHS(index) (NodeIndex_array_get(&node_array.rhs, index))
-#define GET_TOKEN(index) (Token_array_get(&node_array.tokens, index))
-#define GET_TYPE(index) (NodeType_array_get(&node_array.types, index))
+#define GET_LHS(index) (NodeIndex_array_get(&current_job.shared.node_array.lhs, index))
+#define GET_RHS(index) (NodeIndex_array_get(&current_job.shared.node_array.rhs, index))
+#define GET_TOKEN(index) (Token_array_get(&current_job.shared.node_array.tokens, index))
+#define GET_TYPE(index) (NodeType_array_get(&current_job.shared.node_array.types, index))
 
 #define PROP_FAIL(res) { NodeRes r= res; if (r.errcode != EC_SUCCESS) { return NODE_FAIL(r.errcode); }}
 
 NodeIndex node_create(NodeType type, Token token);
 
-NodeRes parse_identifier();
+NodeRes parse_identifier_expression();
+NodeRes parse_identifier(const char* context);
 NodeRes parse_ret();
 NodeRes parse_break();
 NodeRes parse_continue();

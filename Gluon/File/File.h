@@ -9,8 +9,8 @@
 
 #include "Gluon/Jobs/Job.h"
 #include "Hadron/Scope/GlobalScope.h"
-#include "shared/Buffer.h"
-#include "shared/ArrayBucketG.h"
+#include "Shared/Buffer.h"
+#include "Shared/ArrayBucketG.h"
 
 typedef struct FileInfo {
     FileID file_id;

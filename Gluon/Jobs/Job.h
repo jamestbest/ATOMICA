@@ -8,9 +8,12 @@
 #include "Gluon/File/FileID.h"
 #include "Lexer/Token.h"
 #include "Parser/Node.h"
+#include "Parser/Parser.h"
+#include "Parser/StringInterner.h"
 
-#include "shared/QueueBlocking.h"
-#include "shared/ArrayG.h"
+#include "Shared/QueueBlocking.h"
+#include "Shared/ArrayG.h"
+#include "Shared/Buffer.h"
 
 typedef enum {
     JOB_LEX,
@@ -18,7 +21,11 @@ typedef enum {
     JOB_PARSE,
     JOB_IR_GEN,
     JOB_TIR_GEN,
+
+    JOB_COUNT
 } JobType;
+
+extern const char* JOB_TYPE_STRINGS[JOB_COUNT];
 
 typedef union {
     const char* lex_source;
@@ -27,11 +34,27 @@ typedef union {
     NodeIndex ir_gen_source;
 } JobData;
 
+typedef struct {
+    // Lexer
+    MyTokenSource source;
+
+    // Parser
+    NodeArray node_array;
+    NodeIndexArray node_extra_array;
+    TLSID tls_id;
+
+    // IR
+    // "a\0b\0main\0test\0my_func\0"
+    Buffer interned_strings;
+    SOArray string_id_to_offset;
+    NodeIndexArray active_scope_entries;
+} JobShared;
+
 typedef void* UNUSED;
 typedef union {
     TokenArray lex_result;
     UNUSED tls_result;
-    NodeIndex parse_result;
+    NodeIndexArray parse_result;
 } JobResult;
 
 typedef enum {
@@ -49,6 +72,7 @@ typedef struct {
     size_t dependency_id;
     JobType type;
     JobData data;
+    JobShared shared;
     JobResult result;
     JobState state;
 } Job;
@@ -66,10 +90,10 @@ ARRAYG_PROTO(JobSkeleton, JobSkeleton)
 
 #define NO_DEPENDENCY (0)
 
-Job create_job(JobType type, JobData data, size_t dependency_id, struct FileInfo* file_info);
-Job create_lex_job(const char* source, struct FileInfo* file_info);
-Job create_parse_job(MyTokenSource source, size_t dependency_id, struct FileInfo* file_info);
-Job create_ir_job(NodeIndex source, size_t dependency_id, struct FileInfo* file_info);
-Job create_tls_job(TokenArray source, size_t dependency_id, struct FileInfo* file_info);
+Job create_job(JobType type, JobData data, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
+Job create_lex_job(const char* source, struct FileInfo* file_info, JobShared shared);
+Job create_parse_job(MyTokenSource source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
+Job create_ir_job(NodeIndex source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
+Job create_tls_job(TokenArray source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
 
 #endif //ATOMICA_JOB_H

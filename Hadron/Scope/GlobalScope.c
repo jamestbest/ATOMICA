@@ -16,7 +16,7 @@ ARRAYG_ADD(GlobalScopeEntry, GSEntry)
 
 static void print_add_global_scope_entry(const GlobalScopeEntry* entry);
 
-bool already_in_scope_no_lock(const char* ident, GlobalScope* scope) {
+static bool already_in_scope_no_lock(const char* ident, GlobalScope* scope) {
     for (int i = 0; i < scope->arr.pos; ++i) {
         const GlobalScopeEntry* entry= GSEntry_array_ptr(&scope->arr, i);
 
@@ -68,6 +68,8 @@ void print_all_global_scope_entries() {
         logger_newline();
     }
     pthread_mutex_unlock(&fi->scope.mutex);
+
+    logger_commit();
 }
 
 void print_add_global_scope_entry(const GlobalScopeEntry* entry) {

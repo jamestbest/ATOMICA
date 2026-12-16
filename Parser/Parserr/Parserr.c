@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "Gluon/Gluon.h"
 #include "Lexer/Token.h"
 #include "Logger/Logger.h"
 #include "Parser/SharedParsing.h"
@@ -25,7 +26,7 @@ NodeRes parse_error(const char* message, ...) {
 
 NodeRes unexpected(MyTokenType expected_type, Token received, char* message, ...) {
     logger_fadd("<<ERROR>> Expected token type '%s' but received: ", token_type_string(expected_type));
-    print_token(received, -1, -1, source);
+    logger_add_token(received, -1, -1, current_job.shared.source);
     logger_fadd(" In context: ");
 
     va_list args;

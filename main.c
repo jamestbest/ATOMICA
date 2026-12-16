@@ -5,8 +5,13 @@
 #include "Lexer/Token.h"
 #include "Logger/Logger.h"
 #include "Parser/Parser.h"
+#include "Parser/StringInterner.h"
+#include "Shared/HashDict.h"
+
+_Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "We assume little endian for now.");
 
 int main(void) {
+    hash_init();
     logger_init();
 
     return orchestrate("/home/jamestbest/ATOMICA/atom_examples/900.atm");

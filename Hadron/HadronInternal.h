@@ -6,6 +6,7 @@
 #define ATOMICA_HADRONINTERNAL_H
 
 #include "Hadron.h"
+#include "Scope/LocalScope.h"
 
 ARRAY_ADD(HInst, HInst)
 
@@ -17,6 +18,7 @@ typedef struct {
 static InstRes generate_binary_assign(NodeIndex ni);
 static InstRes generate_lvalue(NodeIndex ni);
 static InstRes generate_binary(NodeIndex ni);
+static InstRes generate_statement(NodeIndex ni, LocalScope* scope);
 
 static HInst create_bin_inst(HTag tag, Ref left, Ref right);
 static HInst create_inst(HTag tag, HData data);
@@ -46,7 +48,7 @@ static InstrCondBranch* extra_get_cond_branch(ExtraInfo extra);
 #define DEBUG
 
 #ifdef DEBUG
-#define CHECK_NI(ni) if ((ni) >= node_array.lhs.pos) assert(false);
+#define CHECK_NI(ni) if ((ni) >= current_job.shared.node_array.lhs.pos) assert(false);
 #elif
 #define CHECK_NI(ni)
 #endif

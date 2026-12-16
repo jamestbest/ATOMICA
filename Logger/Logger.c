@@ -9,7 +9,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-#include "shared/Buffer.h"
+#include "Shared/Buffer.h"
 
 static pthread_mutex_t print_lock;
 static __thread Buffer log_buffer;

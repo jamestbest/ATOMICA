@@ -11,7 +11,8 @@
 #include "Parser/Parser.h"
 #include "Parser/SharedParsing.h"
 #include "Parser/Parserr/Parserr.h"
-#include "shared/String.h"
+#include "Shared/String.h"
+#include "Gluon/Gluon.h"
 
 typedef enum {
     // operand like
@@ -67,7 +68,7 @@ static bool check_and_update_expectations(const MyTokenType type, EXPECTING* exp
 
 typedef NodeRes (*ParseFunc)(void);
 static ParseFunc parse_functions[]= {
-    [TT_IDENTIFIER]= parse_identifier,
+    [TT_IDENTIFIER]= parse_identifier_expression,
     [TT_KEYWORD_YIELD]= parse_yield,
     [TT_KEYWORD_DEFER]= parse_defer,
     [TT_KEYWORD_RET]= parse_ret,
@@ -233,7 +234,7 @@ bool is_operator(const MyTokenType type) {
 static NodeRes build_unary_operator(const Token operator, NodeIndexArray* output_s) {
     if (output_s->pos < 1) {
         logger_fadd("Tried to form a unary operator, but there are no operands on the stack.\nOperator: ");
-        print_token(operator, -1, -1, source);
+        logger_add_token(operator, -1, -1, current_job.shared.source);
         logger_newline();
         logger_commit();
         return NODE_FAIL(EC_FAIL);
@@ -248,7 +249,7 @@ static NodeRes build_unary_operator(const Token operator, NodeIndexArray* output
 static NodeRes build_ternary_operator(const Token operator, NodeIndexArray* output_s) {
     if (output_s->pos < 3) {
         logger_fadd("Tried to form a ternary operator, but there are less than three operands on the stack.\nOperator:");
-        print_token(operator, -1, -1, source);
+        logger_add_token(operator, -1, -1, current_job.shared.source);
         logger_newline();
         logger_commit();
         return NODE_FAIL(EC_FAIL);
@@ -265,7 +266,7 @@ static NodeRes build_ternary_operator(const Token operator, NodeIndexArray* outp
         middle,
         right
     };
-    const NodeIndex start= NodeIndex_array_add_bulk(&node_extra_array, (void*)temp, 3);
+    const NodeIndex start= NodeIndex_array_add_bulk(&current_job.shared.node_extra_array, (void*)temp, 3);
     const NodeIndex end= start + 2;
 
     SET_LHS(start, ni);
@@ -277,7 +278,7 @@ static NodeRes build_ternary_operator(const Token operator, NodeIndexArray* outp
 static NodeRes build_binary_operator(const Token operator, NodeIndexArray* output_s) {
     if (output_s->pos < 2) {
         logger_fadd("Tried to form a binary operator, but there are only one or fewer operands on the stack.\nOperator: ");
-        print_token(operator, -1, -1, source);
+        logger_add_token(operator, -1, -1, current_job.shared.source);
         logger_newline();
         logger_commit();
         return NODE_FAIL(EC_FAIL);
@@ -414,28 +415,26 @@ static NodeRes parse_operator_ternary_capture() {
         return parse_error("Captures must not be empty.\n");
     }
 
-    Token first_ident;
-    if (!expect(TT_IDENTIFIER, &first_ident)) {
-        return unexpected(TT_IDENTIFIER, current(),
-            "Captures must contain identifiers.\n");
-    }
+    const NodeRes first_ident_res= parse_identifier("Captures must contain identifiers");
+    PROP_FAIL(first_ident_res)
+    const NodeIndex first_ident= first_ident_res.index;
 
     NodeIndex ni;
     if (peek().type == TT_COMMA) {
-        ni= node_create(NT_IDENTIFIER_LIST, first_ident);
+        ni= node_create(NT_IDENTIFIER_LIST, GET_TOKEN(first_ident));
 
-        SET_LHS(node_extra_array.pos, ni);
+        SET_LHS(current_job.shared.node_extra_array.pos, ni);
         do {
             Token ident;
             if (!expect(TT_IDENTIFIER, &ident)) {
                 return unexpected(TT_IDENTIFIER, current(),
                     "Capture comma list must be identifiers seperated by commas, e.g. x,y,z\n");
             }
-            NodeIndex_array_add(&node_extra_array, TOKEN_AS_NODE_INDEX(ident));
+            NodeIndex_array_add(&current_job.shared.node_extra_array, TOKEN_AS_NODE_INDEX(ident));
         } while (EXPECT(TT_COMMA));
-        SET_RHS(node_extra_array.pos - 1, ni);
+        SET_RHS(current_job.shared.node_extra_array.pos - 1, ni);
     } else {
-        ni= node_create(NT_IDENTIFIER, first_ident);
+        ni= first_ident;
     }
 
     if (!EXPECT(TT_OPERATOR_BINARY_BITWISE_OR)) {
@@ -544,7 +543,7 @@ NodeRes shunt(bool allow_trailing_parens) {
                 // variable
                 // function call
                 // an array index x[]
-                const NodeRes ident_res= parse_identifier();
+                const NodeRes ident_res= parse_identifier_expression();
                 PROP_FAIL(ident_res);
 
                 NodeIndex_array_add(&output_s, ident_res.index);
@@ -579,7 +578,7 @@ NodeRes shunt(bool allow_trailing_parens) {
                 if (Token_array_empty(&operator_s)) {
                     if (!allow_trailing_parens) {
                         logger_fadd("Found mismatching parenthesis in expression.\nExtra right paren: ");
-                        print_token(r_paren_tok, -1, -1, source);
+                        logger_add_token(r_paren_tok, -1, -1, current_job.shared.source);
                         logger_newline();
                         logger_commit();
                         return NODE_FAIL(EC_FAIL);
@@ -602,7 +601,7 @@ NodeRes shunt(bool allow_trailing_parens) {
                 if (t.type != TT_LPAREN) {
                     if (!allow_trailing_parens) {
                         logger_fadd("Found mismatching parenthesis in expression.\nExtra right paren: ");
-                        print_token(r_paren_tok, -1, -1, source);
+                        logger_add_token(r_paren_tok, -1, -1, current_job.shared.source);
                         logger_newline();
                         logger_commit();
                         return NODE_FAIL(EC_FAIL);
@@ -629,7 +628,7 @@ NodeRes shunt(bool allow_trailing_parens) {
         const Token op= Token_array_pop(&operator_s);
         if (op.type == TT_LPAREN) {
             logger_fadd("Mismatched parenthesis, got an lparen without rparen to match.\nLParen: ");
-            print_token(op, -1, -1, source);
+            logger_add_token(op, -1, -1, current_job.shared.source);
             logger_newline();
             logger_commit();
             return NODE_FAIL(EC_FAIL);
