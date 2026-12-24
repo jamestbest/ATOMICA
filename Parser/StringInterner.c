@@ -56,7 +56,7 @@ IdentID check_ident(const char* ident) {
     id= get_ident_id();
 
     SO_array_add(&current_job.shared.string_id_to_offset, 0);
-    NodeIndex_array_add(&current_job.shared.active_scope_entries, NODE_INDEX_NONE);
+    Ref_array_add(&current_job.shared.active_scope_entries, NODE_INDEX_NONE);
 
     if (!ident_hash_insert(&ident_hash, ident, id)) assert(false && "Failed to add ident to hash dict");
 

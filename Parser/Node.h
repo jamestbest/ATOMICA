@@ -9,6 +9,7 @@
 
 #include "Shared/Array.h"
 #include "Error.h"
+#include "StringInterner.h"
 #include "Lexer/Token.h"
 #include "Lexer/TokenSource.h"
 
@@ -271,6 +272,7 @@ typedef enum {
 bool is_declaration(NodeType type);
 
 typedef struct {
+    Token if_token;
     NodeIndex cond;
     NodeIndex output;
     NodeIndex else_;
@@ -278,10 +280,36 @@ typedef struct {
 NodeIf get_node_if(NodeIndex ni);
 
 typedef struct {
+    Token else_token;
+    NodeIndex output;
+} NodeElse;
+NodeElse get_node_else(NodeIndex ni);
+
+typedef struct {
+    Token do_tok;
+    NodeIndex cond;
+    NodeIndex output;
+} NodeDoWhile;
+NodeDoWhile get_node_do_while(NodeIndex ni);
+
+typedef struct {
+    Token while_tok;
+    NodeIndex cond;
+    NodeIndex output;
+} NodeWhile;
+NodeWhile get_node_while(NodeIndex ni);
+
+typedef struct {
     size_t arg_count;
     size_t arg_start;
 } NodeFuncCall;
 NodeFuncCall get_node_func_call(NodeIndex ni);
+
+typedef struct {
+    Token tok;
+    IdentID id;
+} NodeIdentifier;
+NodeIdentifier get_node_identifier(NodeIndex ni);
 
 ARRAY_PROTO(NodeType, NodeType)
 ARRAY_PROTO(NodeIndex, NodeIndex);

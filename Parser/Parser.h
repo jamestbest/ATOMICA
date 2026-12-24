@@ -9,10 +9,10 @@
 #include "Shared/Array.h"
 #include "Node.h"
 
-typedef size_t TLSID;
+typedef uint32_t TLSID;
 
 bool is_valid_type_start(MyTokenType type);
-size_t get_tls_id();
+uint32_t get_tls_id();
 
 int parse(MyTokenSource source, NodeIndexArray* output);
 

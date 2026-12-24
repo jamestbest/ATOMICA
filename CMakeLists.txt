@@ -72,6 +72,7 @@ add_executable(ATOMICA main.c
         Hadron/Scope/LocalScope.h
         Hadron/Scope/Scope.c
         Hadron/Scope/Scope.h
+        Gluon/Worker/Worker.h
 )
 
 
@@ -80,3 +81,4 @@ add_executable(EXAMPLES_300
         atom_examples/300_global_static_scope/Parser.c
         atom_examples/300_global_static_scope/main.c
 )
+add_executable(context_test Gluon/Jobs/ContextTest.c Gluon/Jobs/ContextTest.h)

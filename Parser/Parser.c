@@ -34,9 +34,9 @@ NodeIndex entry_points[MAX_ENTRY_POINTS];
 size_t entry_point_pos= 0;
 
 static TLSID tls_id= 0;
-size_t get_tls_id() {
+uint32_t get_tls_id() {
     bool done= false;
-    size_t c_val;
+    uint32_t c_val;
     while (!done) {
         c_val= tls_id;
         done= atomic_compare_exchange_strong(&tls_id, &c_val, c_val + 1);

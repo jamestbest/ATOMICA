@@ -6,10 +6,12 @@
 
 #include <string.h>
 
+#include "Scope.h"
 #include "Gluon/Gluon.h"
 #include "Gluon/File/File.h"
 #include "Logger/Logger.h"
 #include "Parser/Parser.h"
+#include "ScopeResult.h"
 
 ARRAY_ADD(GlobalScopeEntry, GSEntry)
 ARRAYG_ADD(GlobalScopeEntry, GSEntry)
@@ -27,6 +29,34 @@ static bool already_in_scope_no_lock(const char* ident, GlobalScope* scope) {
     return false;
 }
 
+ScopeResult get_from_global_scope(GlobalScope* scope, const char* ident) {
+    pthread_mutex_lock(&scope->mutex);
+
+    for (int i = 0; i < scope->arr.pos; ++i) {
+        const GlobalScopeEntry* entry= GSEntry_array_ptr(&scope->arr, i);
+
+        if (strcmp(entry->ident, ident) == 0) {
+            pthread_mutex_unlock(&scope->mutex);
+
+            return (ScopeResult) {
+                .found= true,
+                .in_global= true,
+                .inst_ref= entry->inst_ref,
+                .tls_id= entry->tls_id
+            };
+        }
+    }
+
+    pthread_mutex_unlock(&scope->mutex);
+
+    return (ScopeResult) {
+        .found= false,
+        .in_global= true,
+        .tls_id= current_job.shared.tls_id,
+        .inst_ref= RB_NONE
+    };
+}
+
 bool add_to_global_scope(GlobalScopeEntry entry) {
     GlobalScope* scope= &current_job.file_info->scope;
 
@@ -37,19 +67,19 @@ bool add_to_global_scope(GlobalScopeEntry entry) {
         logger_errorf("Global scope variable redefinition, %s already exists.\n", entry.ident);
         pthread_mutex_unlock(&scope->mutex);
         return false;
-    } else {
-        GSEntry_array_add(&scope->arr, entry);
     }
+
+    GSEntry_array_add(&scope->arr, entry);
 
     pthread_mutex_unlock(&scope->mutex);
     return true;
 }
 
-GlobalScopeEntry create_global_scope_entry(TLSID tls_id, const char* ident, NodeIndex node_index) {
+GlobalScopeEntry create_global_scope_entry(TLSID tls_id, const char* ident, Ref inst_ref) {
     return (GlobalScopeEntry) {
         .tls_id= tls_id,
         .ident= ident,
-        .ni= node_index,
+        .inst_ref= inst_ref,
         .flags= 0
     };
 }
@@ -73,10 +103,10 @@ void print_all_global_scope_entries() {
 }
 
 void print_add_global_scope_entry(const GlobalScopeEntry* entry) {
-    logger_fadd("|GLEntry| %s linked to tls %zu @ %u",
+    logger_fadd("|GLEntry| %s linked to tls %zu @ %u (ref)",
         entry->ident,
         entry->tls_id,
-        entry->ni
+        entry->inst_ref
     );
     // todo: print flags when they have meaning
 }

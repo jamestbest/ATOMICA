@@ -139,12 +139,47 @@ NodeIf get_node_if(const NodeIndex ni) {
     const NodeIndex output= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 1);
     const NodeIndex else_= NodeIndex_array_get(&current_job.shared.node_extra_array, start + 2);
 
+    const Token tok= GET_TOKEN(ni);
+
     assert(end == start + 2);
 
     return (NodeIf) {
+        .if_token= tok,
         .cond= cond,
         .output= output,
         .else_= else_
+    };
+}
+
+NodeElse get_node_else(const NodeIndex ni) {
+    const Token tok= GET_TOKEN(ni);
+    const NodeIndex output= GET_LHS(ni);
+
+    return (NodeElse){
+        .else_token= tok,
+        .output= output
+    };
+}
+
+NodeWhile get_node_while(const NodeIndex ni) {
+    const Token tok= GET_TOKEN(ni);
+    UNWRAP_LR(cond, output)
+
+    return (NodeWhile) {
+        .while_tok= tok,
+        .cond= cond,
+        .output= output
+    };
+}
+
+NodeDoWhile get_node_do_while(const NodeIndex ni) {
+    const Token tok= GET_TOKEN(ni);
+    UNWRAP_LR(cond, output)
+
+    return (NodeDoWhile) {
+        .do_tok= tok,
+        .cond= cond,
+        .output= output
     };
 }
 
@@ -157,6 +192,16 @@ NodeFuncCall get_node_func_call(const NodeIndex ni) {
     };
 
     return node;
+}
+
+NodeIdentifier get_node_identifier(const NodeIndex ni) {
+    const Token tok= GET_TOKEN(ni);
+    UNWRAP_L(id);
+
+    return (NodeIdentifier) {
+        .tok= tok,
+        .id= id
+    };
 }
 
 bool is_declaration(const NodeType type) {

@@ -163,7 +163,7 @@ do print("WOW") while (i < x)
 
 ### switch
 Switch exists in a different form than below, however it is extremely similar and will be expanded in a later section  
-By default there is case fall through, and the `fall` keyword has to be used explicitly to fall through.  
+By default there is no case fall through, and the `fall` keyword has to be used explicitly to fall through.  
 `case _` is used as the default case.  
 Switches also require exhaustive matching
 ```c++
@@ -532,4 +532,4 @@ Below are the blocks/jobs a single thread can work on
    - Local scope checking within a TLS
    - Global scope checking requires global lock
 
-    
+* Due to #insert a top level statement may parse into multiple top level statements

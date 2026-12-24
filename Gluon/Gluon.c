@@ -17,6 +17,7 @@
 #include "Hadron/Scope/LocalScope.h"
 #include "Parser/SharedParsing.h"
 #include "Parser/StringInterner.h"
+#include "Worker/Worker.h"
 
 // active todos
 static JobQB jobs;
@@ -107,31 +108,45 @@ static void post_job(Job job) {
     }
 }
 
-static void run_job(Job* job) {
-    switch (job->type) {
+void run_job() {
+    switch (current_job.type) {
         case JOB_LEX: {
-            const LexRes res= lex(job->data.lex_source);
-            if (res.errcode != EC_SUCCESS) job->state= JS_ERROR;
-            job->result.lex_result= res.tokens;
+            const LexRes res= lex(current_job.data.lex_source);
+            if (res.errcode != EC_SUCCESS) current_job.state= JS_ERROR;
+            else current_job.state= JS_COMPLETE;
+
+            current_job.result.lex_result= res.tokens;
             break;
         }
         case JOB_COLLECT_TLS: {
-            const int res= collect_tls(job->data.tls_source, job->file_info);
-            if (res != EC_SUCCESS) job->state= JS_ERROR;
+            const int res= collect_tls(current_job.data.tls_source, current_job.file_info);
+            if (res != EC_SUCCESS) current_job.state= JS_ERROR;
+            else current_job.state= JS_COMPLETE;
+
             break;
         }
         case JOB_PARSE: {
-            const int res= parse(job->data.parse_source, &job->result.parse_result);
-            if (res != EC_SUCCESS) job->state= JS_ERROR;
+            const int res= parse(current_job.data.parse_source, &current_job.result.parse_result);
+            if (res != EC_SUCCESS) current_job.state= JS_ERROR;
+            else current_job.state= JS_COMPLETE;
+
             break;
         }
         case JOB_IR_GEN:
-            const IRRes res= generate_ir(job->data.ir_gen_source);
-            if (res.errcode != EC_SUCCESS) job->state= JS_ERROR;
+            const IRRes res= generate_ir(current_job.data.ir_gen_source);
+            if (res.errcode != EC_SUCCESS) current_job.state= JS_ERROR;
+            else current_job.state= JS_COMPLETE;
+
             break;
         case JOB_TIR_GEN:
             break;
+        default:
+            assert(false);
     }
+
+    if (job_requires_context(current_job.type)) {
+        swapcontext(&current_job.context, &current_job.worker->context);
+    } else return;
 }
 
 FileInfo* create_file_info(const char* filename, const char* file_path, FileID from_file_id) {
@@ -155,12 +170,33 @@ __thread Job current_job;
 static void* worker_thread(void* arg) {
     logger_thread_init();
 
+    Worker worker= (Worker) {
+        .id= (uint64_t)arg,
+    };
+
     while (true) {
         current_job= Job_qb_pop(&jobs);
+        current_job.worker= &worker;
 
         pre_job(current_job);
 
-        run_job(&current_job);
+        if (job_requires_context(current_job.type)) {
+            swapcontext(&current_job.worker->context, &current_job.context);
+        } else {
+            run_job();
+        }
+
+        if (current_job.state == JS_WAITING_FOR_DEPENDENCY) {
+            printf("WAITING FOR DEP.\n");
+            add_job(current_job);
+            continue;
+        }
+
+        if (current_job.state == JS_COMPLETE) {
+            printf("Returned from job with complete!.\n");
+        } else if (current_job.state == JS_ERROR) {
+            printf("Returned from job with error!.\n");
+        }
 
         post_job(current_job);
     }

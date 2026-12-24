@@ -8,8 +8,10 @@
 #include <stdbool.h>
 
 #include "LocalScope.h"
+#include "ScopeResult.h"
 #include "Parser/Parser.h"
 
 bool add_to_scope(LocalScope* local_scope, IdentID id, TLSID tls_id, NodeIndex ni);
+ScopeResult get_from_scope(LocalScope* local_scope, IdentID id);
 
 #endif //ATOMICA_SCOPE_H

@@ -8,6 +8,9 @@
 #include "Logger/Logger.h"
 #include "Shared/QueueBlocking.h"
 #include "Shared/ArrayG.h"
+#include "Gluon/Gluon.h"
+
+#include <ucontext.h>
 
 QB_ADD(Job, Job)
 ARRAY_ADD(Job, Job)
@@ -16,6 +19,23 @@ ARRAYG_ADD(JobSkeleton, JobSkeleton)
 
 static size_t next_job_id= 1;
 
+#define STACK_SIZE (1 * 1024 * 1024)
+
+bool job_requires_context(JobType type) {
+    switch (type) {
+        case JOB_LEX:
+        case JOB_COLLECT_TLS:
+        case JOB_PARSE:
+            return false;
+        case JOB_IR_GEN: return true;
+
+        case JOB_TIR_GEN:
+        case JOB_COUNT:
+        default:
+            assert(false);
+    }
+}
+
 Job create_job(
     const JobType type,
     const JobData data,
@@ -23,7 +43,7 @@ Job create_job(
     FileInfo* file_info,
     JobShared shared
 ) {
-    return (Job) {
+    Job job= (Job) {
         .type= type,
         .data= data,
         .dependency_id= dependency_id,
@@ -33,6 +53,16 @@ Job create_job(
         .result= (JobResult){0},
         .shared= shared
     };
+
+    if (job_requires_context(type)) {
+        getcontext(&job.context);
+        job.context.uc_stack.ss_sp= malloc(STACK_SIZE);
+        job.context.uc_stack.ss_size= STACK_SIZE;
+        job.context.uc_link= NULL;
+        makecontext(&job.context, run_job, 0);
+    }
+
+    return job;
 }
 
 Job create_lex_job(const char* const source, FileInfo* file_info, JobShared shared) {

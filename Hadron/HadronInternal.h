@@ -18,10 +18,16 @@ typedef struct {
 static InstRes generate_binary_assign(NodeIndex ni);
 static InstRes generate_lvalue(NodeIndex ni);
 static InstRes generate_binary(NodeIndex ni);
-static InstRes generate_statement(NodeIndex ni, LocalScope* scope);
+static InstRes generate_statement(NodeIndex ni);
+static InstRes generate_if(NodeIndex ni);
+static InstRes generate_do_while(NodeIndex ni);
+static InstRes generate_while(NodeIndex ni);
+static InstRes generate_identifier(NodeIndex ni);
+static InstRes generate_rvalue(NodeIndex ni);
 
 static HInst create_bin_inst(HTag tag, Ref left, Ref right);
 static HInst create_inst(HTag tag, HData data);
+static HInst create_inst_ref_node(HTag tag, NodeIndex ni);
 static HInst create_inst_ref_unary(HTag tag, Ref ref);
 static HInst create_inst_ref_bin(HTag tag, Ref zero, Ref one);
 static HInst create_load_inst(Ref ref);
@@ -36,6 +42,8 @@ static HInst create_inst_get_error(Ref ref);
 static HInst create_inst_return(Ref ref);
 static HInst create_inst_field(Ref lvalue, char* field_name);
 static HInst create_inst_ref_string(HTag tag, Ref lvalue, char* field_name);
+static HInst create_inst_stack_alloc(NodeIndex ni);
+static HInst create_inst_branch(Ref target);
 
 typedef struct {
     Ref cond_ref;
@@ -55,8 +63,5 @@ static InstrCondBranch* extra_get_cond_branch(ExtraInfo extra);
 
 #define GEN_SUCC(i) ((InstRes){.errcode= EC_SUCCESS, .inst= i})
 #define GEN_FAIL ((InstRes){.errcode= EC_FAIL})
-
-// add instruction
-#define ADD_INSTR(inst) (HInst_array_add(&insts, inst))
 
 #endif //ATOMICA_HADRONINTERNAL_H

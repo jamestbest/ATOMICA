@@ -6,6 +6,7 @@
 #define ATOMICA_JOB_H
 
 #include "Gluon/File/FileID.h"
+#include "Hadron/Hadron.h"
 #include "Lexer/Token.h"
 #include "Parser/Node.h"
 #include "Parser/Parser.h"
@@ -14,6 +15,10 @@
 #include "Shared/QueueBlocking.h"
 #include "Shared/ArrayG.h"
 #include "Shared/Buffer.h"
+
+#include <ucontext.h>
+
+#include "Gluon/Worker/Worker.h"
 
 typedef enum {
     JOB_LEX,
@@ -47,7 +52,10 @@ typedef struct {
     // "a\0b\0main\0test\0my_func\0"
     Buffer interned_strings;
     SOArray string_id_to_offset;
-    NodeIndexArray active_scope_entries;
+    RefArray active_scope_entries;
+
+    HInstArray insts;
+    RefArray ir_extra_array;
 } JobShared;
 
 typedef void* UNUSED;
@@ -75,6 +83,9 @@ typedef struct {
     JobShared shared;
     JobResult result;
     JobState state;
+
+    ucontext_t context;
+    Worker* worker;
 } Job;
 
 typedef struct {
@@ -95,5 +106,7 @@ Job create_lex_job(const char* source, struct FileInfo* file_info, JobShared sha
 Job create_parse_job(MyTokenSource source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
 Job create_ir_job(NodeIndex source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
 Job create_tls_job(TokenArray source, size_t dependency_id, struct FileInfo* file_info, JobShared shared);
+
+bool job_requires_context(JobType type);
 
 #endif //ATOMICA_JOB_H

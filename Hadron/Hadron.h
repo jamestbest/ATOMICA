@@ -8,8 +8,19 @@
 #include <stdint.h>
 
 #include "Parser/Node.h"
+#include "Parser/StringInterner.h"
 
 typedef uint32_t Ref;
+ARRAY_PROTO(Ref, Ref)
+
+typedef enum {
+    RB_NONE,
+
+    RB_VOID,
+    RB_NULL,
+
+    RB_COUNT
+} RefBase;
 
 typedef enum {
     HT_STRUCT_DECL,
@@ -30,6 +41,8 @@ typedef enum {
     HT_LOAD, // un_ref
 
     HT_BCOND,   //
+    HT_BRANCH, // unconditional branch
+        // un_ref to branch target
 
     HT_IS_ERROR, // un_ref(error ref)
     HT_GET_ERROR, // un_ref(error ref) // get the error from a variable (usually to return it)
@@ -63,9 +76,11 @@ typedef union {
     uint64_t count;
     struct {
         Ref ref;
-        char* string;
+        char* string; // todo: turn into string ref to match 8 byte total
     } ref_string;
+    NodeIndex ref_node;
 } HData;
+// _Static_assert(sizeof(HData) == 8);
 
 // todo: split into two arrays for DOD
 typedef struct {

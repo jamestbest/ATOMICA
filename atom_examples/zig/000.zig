@@ -12,6 +12,8 @@ pub fn main() void {
     var x= 1 + 2 * 3 / 4;
     print("{}\n", .{x});
 
+    while (x) { x-=1; }
+
     var y= if (x) 1 else 2;
 
     {
